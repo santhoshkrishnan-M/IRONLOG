@@ -16,8 +16,11 @@ describe('password hashing', () => {
 
   it('rejects weak passwords', () => {
     expect(passwordProblem('short')).toMatch(/8 characters/);
+    expect(passwordProblem('        ')).toMatch(/8 characters/);
     expect(passwordProblem('aaaaaaaaaa')).toMatch(/repeat/);
-    expect(passwordProblem('password')).toMatch(/common/);
+    for (const generic of ['password', 'Password123', '1234567890', 'qwertyuiop', 'admin123', 'ironlog1', 'ironlog123']) {
+      expect(passwordProblem(generic)).toMatch(/common/);
+    }
     expect(passwordProblem('lift-heavy-2026')).toBeNull();
   });
 });

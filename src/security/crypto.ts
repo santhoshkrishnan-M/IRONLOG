@@ -98,11 +98,46 @@ export function isEncryptedFile(raw: unknown): raw is EncryptedFile {
   return !!r && r.format === ENCRYPTED_FORMAT && r.v === 1 && typeof r.salt === 'string' && typeof r.iv === 'string' && typeof r.data === 'string' && typeof r.iterations === 'number';
 }
 
-/** Basic strength rules: long enough, not trivially repetitive. */
+const COMMON_PASSWORDS = new Set([
+  'password',
+  'password1',
+  'password123',
+  'passw0rd',
+  'p@ssword',
+  'p@ssw0rd',
+  '12345678',
+  '123456789',
+  '1234567890',
+  '987654321',
+  '87654321',
+  'qwertyui',
+  'qwertyuiop',
+  'qwerty123',
+  'asdfghjk',
+  'zxcvbnm1',
+  'abcdefgh',
+  'abc12345',
+  'admin123',
+  'admin1234',
+  'adminadmin',
+  'letmein1',
+  'welcome1',
+  'welcome123',
+  'changeme',
+  'default1',
+  'iloveyou',
+  'test1234',
+  'ironlog',
+  'ironlog1',
+  'ironlog123',
+]);
+
+/** Basic strength rules: long enough, not trivially repetitive or generic. */
 export function passwordProblem(pw: string): string | null {
-  if (pw.length < 8) return 'Use at least 8 characters.';
+  const trimmed = pw.trim();
+  if (trimmed.length < 8) return 'Use at least 8 characters.';
   if (pw.length > 256) return 'Use at most 256 characters.';
-  if (/^(.)\1+$/.test(pw)) return 'Don’t repeat a single character.';
-  if (/^(password|12345678|123456789|qwertyui|ironlog1?)$/i.test(pw)) return 'That password is too common.';
+  if (/^(.)\1+$/.test(trimmed)) return 'Don’t repeat a single character.';
+  if (COMMON_PASSWORDS.has(trimmed.toLowerCase())) return 'That password is too common.';
   return null;
 }
