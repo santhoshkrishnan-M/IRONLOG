@@ -92,7 +92,11 @@ describe('profiles', () => {
     expect((await unlockProfile(p.id, 'second-pass-2')).ok).toBe(true);
     await expect(updateProfile(p.id, { autoLockMinutes: 7 })).rejects.toThrow();
     await expect(deleteProfile(p.id, 'first-pass-1')).rejects.toThrow(/current password/);
-    await deleteProfile(p.id, 'second-pass-2');
+    let unregisteredBeforeDbDelete = false;
+    await deleteProfile(p.id, 'second-pass-2', async () => {
+      unregisteredBeforeDbDelete = (await registry.profiles.get(p.id)) === undefined;
+    });
+    expect(unregisteredBeforeDbDelete).toBe(true);
     expect(await registry.profiles.get(p.id)).toBeUndefined();
   });
 });

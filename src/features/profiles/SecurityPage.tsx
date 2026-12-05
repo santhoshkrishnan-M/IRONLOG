@@ -86,6 +86,7 @@ export default function SecurityPage() {
   const [delPw, setDelPw] = useState('');
   const [delName, setDelName] = useState('');
   const [delError, setDelError] = useState<string | null>(null);
+  const [delBusy, setDelBusy] = useState(false);
 
   const refresh = async () => {
     if (!profile) return;
@@ -213,7 +214,7 @@ export default function SecurityPage() {
       <Section title="Delete this profile">
         <div className="card p-4">
           <p className="mb-3 text-muted">Removes this profile and all of its workouts, routines, measurements and photos from this device.</p>
-          <Button variant="danger" icon={<Trash2 size={18} />} onClick={() => { setDelPw(''); setDelName(''); setDelError(null); setDeleting(true); }}>
+          <Button variant="danger" icon={<Trash2 size={18} />} onClick={() => { setDelPw(''); setDelName(''); setDelError(null); setDelBusy(false); setDeleting(true); }}>
             Delete profile
           </Button>
         </div>
@@ -238,17 +239,22 @@ export default function SecurityPage() {
         footer={
           <Button
             variant="danger"
-            disabled={delName.trim() !== profile.name || (profile.hasPassword && !delPw)}
+            disabled={delBusy || delName.trim().toLowerCase() !== profile.name.toLowerCase() || (profile.hasPassword && !delPw)}
             onClick={async () => {
+              setDelBusy(true);
+              setDelError(null);
               try {
-                await deleteProfile(profile.id, profile.hasPassword ? delPw : null);
-                setDeleting(false);
                 const next = others[0];
-                toast.success('Profile deleted.');
-                if (next && !next.hasPassword) await openProfile(next);
-                else await lock();
+                await deleteProfile(profile.id, profile.hasPassword ? delPw : null, async () => {
+                  setDeleting(false);
+                  toast.success('Profile deleted.');
+                  if (next && !next.hasPassword) await openProfile(next);
+                  else await lock({ skipFlush: true });
+                });
               } catch (e) {
                 setDelError(toUserMessage(e));
+              } finally {
+                setDelBusy(false);
               }
             }}
           >

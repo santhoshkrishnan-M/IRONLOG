@@ -10,7 +10,7 @@ import { useConfirmStore, usePalette } from './ui';
 interface SessionState {
   profile: PublicProfile | null;
   open: (p: PublicProfile) => Promise<void>;
-  lock: () => Promise<void>;
+  lock: (opts?: { skipFlush?: boolean }) => Promise<void>;
   setProfile: (p: PublicProfile) => void;
 }
 
@@ -23,8 +23,8 @@ export const useSession = create<SessionState>((set) => ({
     await useActiveWorkout.getState().load();
     set({ profile: p });
   },
-  lock: async () => {
-    await flushActiveWorkout();
+  lock: async (opts) => {
+    if (!opts?.skipFlush) await flushActiveWorkout();
     void releaseWakeLock();
     useConfirmStore.getState().close(false);
     usePalette.getState().setOpen(false);

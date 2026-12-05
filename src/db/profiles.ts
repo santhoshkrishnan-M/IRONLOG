@@ -152,11 +152,19 @@ export async function updateProfile(id: string, patch: { name?: string; autoLock
   await registry.profiles.update(id, next);
 }
 
-/** Deletes a profile and its entire database. Requires the password if one is set. */
-export async function deleteProfile(id: string, password: string | null): Promise<void> {
+/**
+ * Deletes a profile and its entire database. Requires the password if one is set.
+ * Removes the registry record and invokes `onUnregister` (to unmount live queries
+ * and close the open DB handle) before deleting the underlying IndexedDB database.
+ */
+export async function deleteProfile(id: string, password: string | null, onUnregister?: () => Promise<void>): Promise<void> {
   const p = await registry.profiles.get(id);
   if (!p) return;
   await requireCurrentPassword(p, password);
-  await Dexie.delete(p.dbName);
   await registry.profiles.delete(id);
+  if (onUnregister) await onUnregister();
+  await Promise.race([
+    Dexie.delete(p.dbName).catch(() => {}),
+    new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+  ]);
 }
