@@ -3,7 +3,7 @@ import { Download, FileJson, FileSpreadsheet, HardDrive, Trash2, Upload } from '
 import { Page, Section } from '@/components/layout/Page';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { Field, Segmented, Switch, TextInput } from '@/components/ui/Form';
+import { Field, PasswordInput, Segmented, Switch } from '@/components/ui/Form';
 import { decryptText, encryptText, isEncryptedFile, passwordProblem, type EncryptedFile } from '@/security/crypto';
 import { applyBackup, bodyToCsv, createBackup, downloadText, importWorkoutsCsv, parseBackup, type ParsedBackup } from '@/db/backup';
 import { requestPersistentStorage } from '@/db/db';
@@ -145,10 +145,10 @@ export default function DataPage() {
           {encrypt && (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Backup password" htmlFor="enc-pw" hint="At least 8 characters. It can’t be recovered.">
-                <TextInput id="enc-pw" type="password" autoComplete="new-password" value={encPw} onChange={(e) => setEncPw(e.target.value)} />
+                <PasswordInput id="enc-pw" autoComplete="new-password" value={encPw} onChange={(e) => setEncPw(e.target.value)} />
               </Field>
               <Field label="Confirm password" htmlFor="enc-pw2">
-                <TextInput id="enc-pw2" type="password" autoComplete="new-password" value={encPw2} onChange={(e) => setEncPw2(e.target.value)} />
+                <PasswordInput id="enc-pw2" autoComplete="new-password" value={encPw2} onChange={(e) => setEncPw2(e.target.value)} />
               </Field>
             </div>
           )}
@@ -263,7 +263,7 @@ export default function DataPage() {
         }
       >
         <Field label="Backup password" htmlFor="dec-pw">
-          <TextInput id="dec-pw" type="password" autoComplete="off" value={unlockPw} onChange={(e) => setUnlockPw(e.target.value)} />
+          <PasswordInput id="dec-pw" autoComplete="off" value={unlockPw} onChange={(e) => setUnlockPw(e.target.value)} />
         </Field>
         {unlockError && <p role="alert" className="mt-2 text-danger">{unlockError}</p>}
       </Dialog>

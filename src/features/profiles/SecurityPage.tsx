@@ -3,7 +3,7 @@ import { KeyRound, Lock, LogOut, ShieldCheck, Trash2, UserPlus } from 'lucide-re
 import { Page, Section } from '@/components/layout/Page';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { Field, Select, TextInput } from '@/components/ui/Form';
+import { Field, PasswordInput, Select, TextInput } from '@/components/ui/Form';
 import { deleteProfile, getProfile, listProfiles, setProfilePassword, updateProfile, PROFILE_COLORS, type PublicProfile } from '@/db/profiles';
 import { useSession } from '@/stores/session';
 import { passwordProblem } from '@/security/crypto';
@@ -52,14 +52,14 @@ function PasswordDialog({ open, onClose, profile, onDone }: { open: boolean; onC
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(false); }} noValidate>
         {profile.hasPassword && (
           <Field label="Current password" htmlFor="pw-cur">
-            <TextInput id="pw-cur" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+            <PasswordInput id="pw-cur" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
           </Field>
         )}
         <Field label="New password" htmlFor="pw-new" hint="At least 8 characters. It can’t be recovered if you forget it.">
-          <TextInput id="pw-new" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+          <PasswordInput id="pw-new" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
         </Field>
         <Field label="Confirm new password" htmlFor="pw-new2">
-          <TextInput id="pw-new2" type="password" autoComplete="new-password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} />
+          <PasswordInput id="pw-new2" autoComplete="new-password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} />
         </Field>
         {error && <p role="alert" className="text-danger">{error}</p>}
         <Button type="submit" variant="primary" block disabled={busy}>Save password</Button>
@@ -264,7 +264,7 @@ export default function SecurityPage() {
           </Field>
           {profile.hasPassword && (
             <Field label="Password" htmlFor="del-pw">
-              <TextInput id="del-pw" type="password" autoComplete="current-password" value={delPw} onChange={(e) => setDelPw(e.target.value)} />
+              <PasswordInput id="del-pw" autoComplete="current-password" value={delPw} onChange={(e) => setDelPw(e.target.value)} />
             </Field>
           )}
           {delError && <p role="alert" className="text-danger">{delError}</p>}

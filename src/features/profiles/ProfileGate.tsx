@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import { Logo } from '@/components/layout/Logo';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Feedback';
-import { Field, TextInput, Switch } from '@/components/ui/Form';
+import { Field, PasswordInput, TextInput, Switch } from '@/components/ui/Form';
 import { createProfile, listProfiles, unlockProfile, PROFILE_COLORS, type PublicProfile } from '@/db/profiles';
 import { useSession } from '@/stores/session';
 import { toUserMessage } from '@/lib/errors';
@@ -69,10 +69,10 @@ export function NewProfileForm({ onCreated, onCancel }: { onCreated: (p: PublicP
       {protect && (
         <>
           <Field label="Password" htmlFor="np-pw" hint="At least 8 characters.">
-            <TextInput id="np-pw" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+            <PasswordInput id="np-pw" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
           </Field>
           <Field label="Confirm password" htmlFor="np-pw2">
-            <TextInput id="np-pw2" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+            <PasswordInput id="np-pw2" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
           </Field>
           <p className="text-sm text-muted">There’s no way to recover a forgotten password. Keep a backup of your data.</p>
         </>
@@ -181,7 +181,7 @@ export function ProfileGate() {
             <label htmlFor="unlock-pw" className="sr-only">
               Password
             </label>
-            <TextInput id="unlock-pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Password" autoFocus disabled={wait > 0} />
+            <PasswordInput id="unlock-pw" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Password" autoFocus disabled={wait > 0} />
             {error && (
               <p role="alert" className="text-danger">
                 {error}

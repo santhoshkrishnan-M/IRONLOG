@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import clsx from 'clsx';
 
 export function Field({ label, error, hint, children, htmlFor, className }: { label: string; error?: string | null; hint?: string; children: ReactNode; htmlFor?: string; className?: string }) {
@@ -21,6 +22,26 @@ export function Field({ label, error, hint, children, htmlFor, className }: { la
 
 export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }>(function TextInput({ className, invalid, ...rest }, ref) {
   return <input ref={ref} className={clsx('input', invalid && 'border-danger', className)} aria-invalid={invalid || undefined} {...rest} />;
+});
+
+/** Password input with a button to toggle visibility. */
+export const PasswordInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { invalid?: boolean }>(function PasswordInput({ className, invalid, disabled, ...rest }, ref) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="relative">
+      <TextInput ref={ref} type={shown ? 'text' : 'password'} invalid={invalid} disabled={disabled} className={clsx('pr-11', className)} {...rest} />
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={shown ? 'Hide password' : 'Show password'}
+        aria-pressed={shown}
+        onClick={() => setShown((s) => !s)}
+        className="absolute inset-y-0 right-0 flex items-center px-3 text-muted hover:text-ink disabled:opacity-40"
+      >
+        {shown ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+      </button>
+    </div>
+  );
 });
 
 export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function TextArea({ className, ...rest }, ref) {
