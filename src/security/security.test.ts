@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { decryptText, encryptText, hashPassword, isEncryptedFile, passwordProblem, verifyPassword } from './crypto';
-import { createProfile, deleteProfile, ensureDefaultProfile, listProfiles, lockoutMs, registry, setProfilePassword, unlockProfile, updateProfile } from '@/db/profiles';
+import { createProfile, deleteProfile, listProfiles, lockoutMs, registry, removeEmptyDefaultProfile, setProfilePassword, unlockProfile, updateProfile } from '@/db/profiles';
+import { DB_NAME } from '@/db/db';
 import Dexie from 'dexie';
 
 describe('password hashing', () => {
@@ -43,12 +44,15 @@ describe('profiles', () => {
     await registry.profiles.clear();
   });
 
-  it('creates a default profile that keeps the original database', async () => {
-    await ensureDefaultProfile();
-    await ensureDefaultProfile();
+  it('removes an empty legacy Me profile and starts with no profiles', async () => {
+    const now = Date.now();
+    await registry.profiles.add({ id: 'default', name: 'Me', dbName: DB_NAME, color: 0, password: null, autoLockMinutes: 15, failedAttempts: 0, lockedUntil: 0, createdAt: now, lastUsedAt: now });
+    await removeEmptyDefaultProfile();
+    expect(await listProfiles()).toHaveLength(0);
+    const created = await createProfile('Alex', null);
     const list = await listProfiles();
     expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({ id: 'default', dbName: 'ironlog', hasPassword: false });
+    expect(list[0]).toMatchObject({ id: created.id, name: 'Alex', hasPassword: false });
     expect(list[0]).not.toHaveProperty('password');
   });
 

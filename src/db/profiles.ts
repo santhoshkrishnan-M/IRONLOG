@@ -1,7 +1,7 @@
 // Profiles let several people share one device. Each profile has its own IndexedDB database,
 // so data never mixes, and may be protected by a password (stored only as a PBKDF2 hash).
 import Dexie, { type EntityTable } from 'dexie';
-import { DB_NAME } from './db';
+import { IronlogDB } from './db';
 import { hashPassword, passwordProblem, verifyPassword, type PasswordHash } from '@/security/crypto';
 import { AppError } from '@/lib/errors';
 import { uid } from '@/lib/id';
@@ -39,13 +39,19 @@ function toPublic({ password, ...p }: Profile): PublicProfile {
   return { ...p, hasPassword: !!password };
 }
 
-/** The first profile reuses the original database so data from before profiles existed is kept. */
-export async function ensureDefaultProfile(): Promise<void> {
-  await registry.transaction('rw', registry.profiles, async () => {
-    if ((await registry.profiles.count()) > 0) return;
-    const now = Date.now();
-    await registry.profiles.add({ id: 'default', name: 'Me', dbName: DB_NAME, color: 0, password: null, autoLockMinutes: 15, failedAttempts: 0, lockedUntil: 0, createdAt: now, lastUsedAt: now });
-  });
+/** Removes an auto-created empty legacy "Me" profile so first-time users start on Create user. */
+export async function removeEmptyDefaultProfile(): Promise<void> {
+  const def = await registry.profiles.get('default');
+  if (!def || def.name !== 'Me' || def.password) return;
+  const d = new IronlogDB(def.dbName);
+  try {
+    const [w, r, b] = await Promise.all([d.workouts.count(), d.routines.count(), d.bodyEntries.count()]);
+    if (w === 0 && r === 0 && b === 0) {
+      await registry.profiles.delete('default');
+    }
+  } finally {
+    d.close();
+  }
 }
 
 export async function listProfiles(): Promise<PublicProfile[]> {

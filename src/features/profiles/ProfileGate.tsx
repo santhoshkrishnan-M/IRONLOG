@@ -3,6 +3,7 @@ import { Lock, Plus, UserRound } from 'lucide-react';
 import clsx from 'clsx';
 import { Logo } from '@/components/layout/Logo';
 import { Button } from '@/components/ui/Button';
+import { Spinner } from '@/components/ui/Feedback';
 import { Field, TextInput, Switch } from '@/components/ui/Form';
 import { createProfile, listProfiles, unlockProfile, PROFILE_COLORS, type PublicProfile } from '@/db/profiles';
 import { useSession } from '@/stores/session';
@@ -31,7 +32,7 @@ function useCountdown(until: number | null) {
   return until && until > now ? Math.ceil((until - now) / 1000) : 0;
 }
 
-export function NewProfileForm({ onCreated, onCancel }: { onCreated: (p: PublicProfile) => void; onCancel?: () => void }) {
+export function NewProfileForm({ onCreated, onCancel }: { onCreated: (p: PublicProfile, password: string | null) => void; onCancel?: () => void }) {
   const [name, setName] = useState('');
   const [protect, setProtect] = useState(false);
   const [pw, setPw] = useState('');
@@ -52,7 +53,8 @@ export function NewProfileForm({ onCreated, onCancel }: { onCreated: (p: PublicP
         }
         setBusy(true);
         try {
-          onCreated(await createProfile(name, protect ? pw : null));
+          const secret = protect ? pw : null;
+          onCreated(await createProfile(name, secret), secret);
         } catch (err) {
           setError(toUserMessage(err));
         } finally {
@@ -141,21 +143,26 @@ export function ProfileGate() {
     else void tryOpen(p, null);
   };
 
+  if (profiles === null) return <Spinner label="Opening IRONLOG" />;
+
+  const noProfiles = profiles.length === 0;
+
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col px-6 py-10 safe-top">
       <Logo />
-      {adding ? (
+      {noProfiles || adding ? (
         <>
-          <h1 className="mb-5 mt-10 text-[34px]">New profile</h1>
+          <h1 className={clsx('mt-10 text-[34px]', noProfiles ? 'mb-1' : 'mb-5')}>{noProfiles ? 'Create user' : 'New profile'}</h1>
+          {noProfiles && <p className="mb-6 text-muted">Create a local profile to store your workouts, routines and settings on this device.</p>}
           <NewProfileForm
-            onCancel={() => setAdding(false)}
-            onCreated={(p) => {
+            onCancel={noProfiles ? undefined : () => setAdding(false)}
+            onCreated={(p, createdPw) => {
               setAdding(false);
               void refresh();
-              if (!p.hasPassword) void tryOpen(p, null);
-              else setSelected(p);
+              void tryOpen(p, createdPw);
             }}
           />
+          {noProfiles && <p className="mt-auto pt-10 text-center text-sm text-faint">Data stays in this browser. Nothing is uploaded.</p>}
         </>
       ) : selected ? (
         <>

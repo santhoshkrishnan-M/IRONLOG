@@ -16,7 +16,18 @@ export { expect };
 
 export async function open(page: Page, path = '/') {
   await page.goto(`./#${path}`);
-  await expect(page.locator('#main')).toBeVisible();
+  const main = page.locator('#main');
+  const createHeading = page.getByRole('heading', { name: 'Create user', level: 1 });
+  await expect(main.or(createHeading)).toBeVisible();
+  if (await createHeading.isVisible()) {
+    await page.getByLabel('Profile name').fill('Athlete');
+    await page.getByRole('button', { name: 'Create profile' }).click();
+    await expect(main).toBeVisible();
+    if (path !== '/') {
+      await page.goto(`./#${path}`);
+      await expect(main).toBeVisible();
+    }
+  }
 }
 
 /** Starts an empty workout and adds the given exercises through the picker. */

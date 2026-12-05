@@ -3,7 +3,13 @@ import { test, expect, open, startWorkoutWith, logSet, finishWorkout } from './f
 
 test('multiple profiles keep separate data and password profiles lock', async ({ page, errors }) => {
   void errors;
-  // The first profile opens automatically. Log a workout in it.
+  // Fresh launch goes straight to the Create user screen (no default Me profile).
+  await page.goto('./#/');
+  await expect(page.getByRole('heading', { name: 'Create user', level: 1 })).toBeVisible();
+  await page.getByLabel('Profile name').fill('Alex');
+  await page.getByRole('button', { name: 'Create profile' }).click();
+  await expect(page.locator('#main')).toBeVisible();
+
   await startWorkoutWith(page, ['Squat (Barbell)']);
   await logSet(page, 'Squat (Barbell)', 0, '100', '5');
   await finishWorkout(page);
@@ -46,7 +52,7 @@ test('multiple profiles keep separate data and password profiles lock', async ({
   await expect(page.getByRole('heading', { name: 'Who’s training?' })).toBeVisible();
 
   // The original profile still has its workout.
-  await page.getByRole('button', { name: /^Me/ }).click();
+  await page.getByRole('button', { name: /^Alex/ }).click();
   await open(page, '/');
   await expect(page.getByTestId('total-workouts')).toHaveText('1');
 });
