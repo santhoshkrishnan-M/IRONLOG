@@ -4,6 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "description": "IRONLOG — free, local-first workout tracker",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
