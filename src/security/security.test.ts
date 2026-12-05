@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { decryptText, encryptText, hashPassword, isEncryptedFile, passwordProblem, verifyPassword } from './crypto';
-import { createProfile, deleteProfile, listProfiles, lockoutMs, registry, removeEmptyDefaultProfile, setProfilePassword, unlockProfile, updateProfile } from '@/db/profiles';
+import { decryptText, encryptText, generateRecoveryKey, hashPassword, isEncryptedFile, normalizeRecoveryKey, passwordProblem, verifyPassword } from './crypto';
+import { createProfile, deleteProfile, eraseLockedProfile, listProfiles, lockoutMs, regenerateRecoveryKey, registry, removeEmptyDefaultProfile, resetPasswordWithRecoveryKey, setProfilePassword, unlockProfile, updateProfile } from '@/db/profiles';
 import { DB_NAME } from '@/db/db';
 import Dexie from 'dexie';
 
@@ -22,7 +22,16 @@ describe('password hashing', () => {
     for (const generic of ['password', 'Password123', '1234567890', 'qwertyuiop', 'admin123', 'ironlog1', 'ironlog123']) {
       expect(passwordProblem(generic)).toMatch(/common/);
     }
+    expect(passwordProblem('alexander', 'Alexander')).toMatch(/profile name/);
     expect(passwordProblem('lift-heavy-2026')).toBeNull();
+  });
+
+  it('generates formatted 24-char recovery keys and normalizes input', () => {
+    const k1 = generateRecoveryKey();
+    const k2 = generateRecoveryKey();
+    expect(k1).toMatch(/^[A-Z2-9]{4}(-[A-Z2-9]{4}){5}$/);
+    expect(k1).not.toBe(k2);
+    expect(normalizeRecoveryKey(` ${k1.toLowerCase()} `)).toBe(k1.replace(/-/g, ''));
   });
 });
 
@@ -97,6 +106,45 @@ describe('profiles', () => {
       unregisteredBeforeDbDelete = (await registry.profiles.get(p.id)) === undefined;
     });
     expect(unregisteredBeforeDbDelete).toBe(true);
+    expect(await registry.profiles.get(p.id)).toBeUndefined();
+  });
+
+  it('resets forgotten passwords with a recovery key, rotates the key, and shares lockout', async () => {
+    const key = generateRecoveryKey();
+    const p = await createProfile('Nora', 'initial-pass-1', { recoveryKey: key });
+    expect(p.hasRecoveryKey).toBe(true);
+    const stored = await registry.profiles.get(p.id);
+    expect(JSON.stringify(stored)).not.toContain(normalizeRecoveryKey(key));
+    expect(p).not.toHaveProperty('recoveryKeyHash');
+
+    // Weak new password is rejected without consuming the recovery key.
+    await expect(resetPasswordWithRecoveryKey(p.id, key, 'password123')).rejects.toThrow(/common/);
+
+    // Wrong recovery key increments shared lockout counter; 5 failures lock both unlock and reset.
+    const t = Date.now();
+    for (let i = 0; i < 5; i++) await resetPasswordWithRecoveryKey(p.id, 'AAAA-AAAA-AAAA-AAAA-AAAA-AAAA', 'new-strong-pass-2', t);
+    expect(await unlockProfile(p.id, 'initial-pass-1', t + 1000)).toMatchObject({ ok: false, reason: 'locked' });
+    expect(await resetPasswordWithRecoveryKey(p.id, key, 'new-strong-pass-2', t + 1000)).toMatchObject({ ok: false, reason: 'locked' });
+
+    // After lockout expires, lowercase/unhyphenated recovery key works and rotates the key.
+    const res = await resetPasswordWithRecoveryKey(p.id, key.toLowerCase().replace(/-/g, ' '), 'new-strong-pass-2', t + lockoutMs(5) + 1);
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw new Error('expected ok');
+    expect(res.recoveryKey).not.toBe(key);
+    expect((await unlockProfile(p.id, 'initial-pass-1')).ok).toBe(false);
+    expect((await unlockProfile(p.id, 'new-strong-pass-2')).ok).toBe(true);
+    // Old recovery key can no longer be reused.
+    expect((await resetPasswordWithRecoveryKey(p.id, key, 'another-pass-3')).ok).toBe(false);
+
+    // Regenerating requires current password and replaces the key.
+    await expect(regenerateRecoveryKey(p.id, 'wrong-pass-1')).rejects.toThrow(/current password/);
+    const rotated = await regenerateRecoveryKey(p.id, 'new-strong-pass-2');
+    expect((await resetPasswordWithRecoveryKey(p.id, res.recoveryKey, 'another-pass-3')).ok).toBe(false);
+    expect((await resetPasswordWithRecoveryKey(p.id, rotated, 'another-pass-3')).ok).toBe(true);
+
+    // Erasing a locked profile requires confirming the profile name.
+    await expect(eraseLockedProfile(p.id, 'wrong-name')).rejects.toThrow(/profile name/);
+    await eraseLockedProfile(p.id, 'nora');
     expect(await registry.profiles.get(p.id)).toBeUndefined();
   });
 });

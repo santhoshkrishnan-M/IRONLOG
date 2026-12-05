@@ -27,6 +27,9 @@ test('multiple profiles keep separate data and password profiles lock', async ({
   await add.getByLabel('Password', { exact: true }).fill('ravi-lifts-2026');
   await add.getByLabel('Confirm password').fill('ravi-lifts-2026');
   await add.getByRole('button', { name: 'Create profile' }).click();
+  const recDialog = page.getByRole('dialog', { name: /Save recovery key/ });
+  await expect(recDialog).toBeVisible();
+  await recDialog.getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('main')).toContainText('Ravi');
 
   // Switch: the picker appears.

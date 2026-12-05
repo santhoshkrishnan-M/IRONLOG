@@ -2,7 +2,7 @@
 // so data never mixes, and may be protected by a password (stored only as a PBKDF2 hash).
 import Dexie, { type EntityTable } from 'dexie';
 import { IronlogDB } from './db';
-import { hashPassword, passwordProblem, verifyPassword, type PasswordHash } from '@/security/crypto';
+import { generateRecoveryKey, hashPassword, normalizeRecoveryKey, passwordProblem, verifyPassword, type PasswordHash } from '@/security/crypto';
 import { AppError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 
@@ -12,6 +12,7 @@ export interface Profile {
   dbName: string;
   color: number;
   password: PasswordHash | null;
+  recoveryKeyHash?: PasswordHash | null;
   /** Minutes of inactivity before a password-protected profile locks. 0 = never. */
   autoLockMinutes: number;
   failedAttempts: number;
@@ -20,7 +21,7 @@ export interface Profile {
   lastUsedAt: number;
 }
 
-export type PublicProfile = Omit<Profile, 'password'> & { hasPassword: boolean };
+export type PublicProfile = Omit<Profile, 'password' | 'recoveryKeyHash'> & { hasPassword: boolean; hasRecoveryKey: boolean };
 
 class RegistryDB extends Dexie {
   profiles!: EntityTable<Profile, 'id'>;
@@ -35,8 +36,8 @@ export const registry = new RegistryDB();
 export const MAX_PROFILES = 12;
 export const PROFILE_COLORS = ['#F2C230', '#4FA3F7', '#4AC680', '#F05C52', '#B58CFF', '#F59A3D'];
 
-function toPublic({ password, ...p }: Profile): PublicProfile {
-  return { ...p, hasPassword: !!password };
+function toPublic({ password, recoveryKeyHash, ...p }: Profile): PublicProfile {
+  return { ...p, hasPassword: !!password, hasRecoveryKey: !!recoveryKeyHash };
 }
 
 /** Removes an auto-created empty legacy "Me" profile so first-time users start on Create user. */
@@ -70,12 +71,12 @@ function cleanName(name: string): string {
   return n;
 }
 
-export async function createProfile(name: string, password: string | null): Promise<PublicProfile> {
+export async function createProfile(name: string, password: string | null, opts?: { recoveryKey?: string }): Promise<PublicProfile> {
   const n = cleanName(name);
   if ((await registry.profiles.count()) >= MAX_PROFILES) throw new AppError(`A device can hold up to ${MAX_PROFILES} profiles.`, 'validation');
   if (await registry.profiles.filter((p) => p.name.toLowerCase() === n.toLowerCase()).first()) throw new AppError('A profile with that name already exists.', 'validation');
   if (password != null) {
-    const problem = passwordProblem(password);
+    const problem = passwordProblem(password, n);
     if (problem) throw new AppError(problem, 'validation');
   }
   const id = uid();
@@ -86,6 +87,7 @@ export async function createProfile(name: string, password: string | null): Prom
     dbName: `ironlog-p-${id}`,
     color: (await registry.profiles.count()) % PROFILE_COLORS.length,
     password: password != null ? await hashPassword(password) : null,
+    recoveryKeyHash: password != null && opts?.recoveryKey ? await hashPassword(normalizeRecoveryKey(opts.recoveryKey)) : null,
     autoLockMinutes: 15,
     failedAttempts: 0,
     lockedUntil: 0,
@@ -102,7 +104,19 @@ export function lockoutMs(failedAttempts: number): number {
   return Math.min(15 * 60_000, 30_000 * 2 ** (failedAttempts - 5));
 }
 
-export type UnlockResult = { ok: true; profile: PublicProfile } | { ok: false; reason: 'wrong' | 'locked'; retryAt?: number; attemptsLeft?: number };
+export type AuthFailure = { ok: false; reason: 'wrong' | 'locked'; retryAt?: number; attemptsLeft?: number };
+export type UnlockResult = { ok: true; profile: PublicProfile } | AuthFailure;
+export type RecoveryResult =
+  | { ok: true; profile: PublicProfile; recoveryKey: string }
+  | AuthFailure
+  | { ok: false; reason: 'unavailable' };
+
+async function recordFailedAttempt(id: string, p: Profile, now: number): Promise<AuthFailure> {
+  const failed = p.failedAttempts + 1;
+  const wait = lockoutMs(failed);
+  await registry.profiles.update(id, { failedAttempts: failed, lockedUntil: wait ? now + wait : 0 });
+  return wait ? { ok: false, reason: 'locked', retryAt: now + wait } : { ok: false, reason: 'wrong', attemptsLeft: 5 - failed };
+}
 
 export async function unlockProfile(id: string, password: string | null, now = Date.now()): Promise<UnlockResult> {
   const p = await registry.profiles.get(id);
@@ -110,12 +124,7 @@ export async function unlockProfile(id: string, password: string | null, now = D
   if (p.password) {
     if (p.lockedUntil > now) return { ok: false, reason: 'locked', retryAt: p.lockedUntil };
     const good = password != null && (await verifyPassword(password, p.password));
-    if (!good) {
-      const failed = p.failedAttempts + 1;
-      const wait = lockoutMs(failed);
-      await registry.profiles.update(id, { failedAttempts: failed, lockedUntil: wait ? now + wait : 0 });
-      return wait ? { ok: false, reason: 'locked', retryAt: now + wait } : { ok: false, reason: 'wrong', attemptsLeft: 5 - failed };
-    }
+    if (!good) return recordFailedAttempt(id, p, now);
   }
   await registry.profiles.update(id, { failedAttempts: 0, lockedUntil: 0, lastUsedAt: now });
   return { ok: true, profile: toPublic({ ...p, failedAttempts: 0, lockedUntil: 0, lastUsedAt: now }) };
@@ -126,15 +135,79 @@ async function requireCurrentPassword(p: Profile, current: string | null) {
   if (current == null || !(await verifyPassword(current, p.password))) throw new AppError('The current password is wrong.', 'validation');
 }
 
-export async function setProfilePassword(id: string, current: string | null, next: string | null): Promise<void> {
+export async function setProfilePassword(id: string, current: string | null, next: string | null, opts?: { recoveryKey?: string }): Promise<void> {
   const p = await registry.profiles.get(id);
   if (!p) throw new AppError('That profile no longer exists.', 'not_found');
   await requireCurrentPassword(p, current);
   if (next != null) {
-    const problem = passwordProblem(next);
+    const problem = passwordProblem(next, p.name);
     if (problem) throw new AppError(problem, 'validation');
   }
-  await registry.profiles.update(id, { password: next != null ? await hashPassword(next) : null, failedAttempts: 0, lockedUntil: 0 });
+  await registry.profiles.update(id, {
+    password: next != null ? await hashPassword(next) : null,
+    recoveryKeyHash: next == null ? null : opts?.recoveryKey ? await hashPassword(normalizeRecoveryKey(opts.recoveryKey)) : p.recoveryKeyHash ?? null,
+    failedAttempts: 0,
+    lockedUntil: 0,
+  });
+}
+
+/** Issues a new recovery key (requiring the current password) and stores only its PBKDF2 hash. */
+export async function regenerateRecoveryKey(id: string, currentPassword: string | null): Promise<string> {
+  const p = await registry.profiles.get(id);
+  if (!p) throw new AppError('That profile no longer exists.', 'not_found');
+  if (!p.password) throw new AppError('Set a password before creating a recovery key.', 'validation');
+  await requireCurrentPassword(p, currentPassword);
+  const key = generateRecoveryKey();
+  await registry.profiles.update(id, { recoveryKeyHash: await hashPassword(normalizeRecoveryKey(key)) });
+  return key;
+}
+
+/**
+ * Resets a forgotten password using the profile's recovery key.
+ * Shares the same brute-force lockout counter as password unlock attempts and rotates the recovery key on success.
+ */
+export async function resetPasswordWithRecoveryKey(id: string, recoveryKey: string, nextPassword: string, now = Date.now()): Promise<RecoveryResult> {
+  const p = await registry.profiles.get(id);
+  if (!p) throw new AppError('That profile no longer exists.', 'not_found');
+  if (!p.password || !p.recoveryKeyHash) return { ok: false, reason: 'unavailable' };
+  if (p.lockedUntil > now) return { ok: false, reason: 'locked', retryAt: p.lockedUntil };
+  const normalized = normalizeRecoveryKey(recoveryKey);
+  const good = normalized.length >= 20 && (await verifyPassword(normalized, p.recoveryKeyHash));
+  if (!good) return recordFailedAttempt(id, p, now);
+  const problem = passwordProblem(nextPassword, p.name);
+  if (problem) throw new AppError(problem, 'validation');
+  const nextKey = generateRecoveryKey();
+  const nextHash = await hashPassword(nextPassword);
+  const nextRecHash = await hashPassword(normalizeRecoveryKey(nextKey));
+  await registry.profiles.update(id, {
+    password: nextHash,
+    recoveryKeyHash: nextRecHash,
+    failedAttempts: 0,
+    lockedUntil: 0,
+    lastUsedAt: now,
+  });
+  return {
+    ok: true,
+    profile: toPublic({ ...p, password: nextHash, recoveryKeyHash: nextRecHash, failedAttempts: 0, lockedUntil: 0, lastUsedAt: now }),
+    recoveryKey: nextKey,
+  };
+}
+
+/**
+ * Erases a locked profile when both password and recovery key are lost.
+ * Requires confirming the profile name; never unlocks or exposes existing data.
+ */
+export async function eraseLockedProfile(id: string, confirmName: string): Promise<void> {
+  const p = await registry.profiles.get(id);
+  if (!p) return;
+  if (confirmName.trim().toLowerCase() !== p.name.toLowerCase()) {
+    throw new AppError('Type the profile name to confirm erasing it.', 'validation');
+  }
+  await registry.profiles.delete(id);
+  await Promise.race([
+    Dexie.delete(p.dbName).catch(() => {}),
+    new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+  ]);
 }
 
 export async function updateProfile(id: string, patch: { name?: string; autoLockMinutes?: number; color?: number }): Promise<void> {

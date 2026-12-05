@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Lock, Plus, UserRound } from 'lucide-react';
+import { Check, Copy, Download, KeyRound, Lock, Plus, UserRound } from 'lucide-react';
 import clsx from 'clsx';
 import { Logo } from '@/components/layout/Logo';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Feedback';
 import { Field, PasswordInput, TextInput, Switch } from '@/components/ui/Form';
-import { createProfile, listProfiles, unlockProfile, PROFILE_COLORS, type PublicProfile } from '@/db/profiles';
+import { createProfile, eraseLockedProfile, listProfiles, resetPasswordWithRecoveryKey, unlockProfile, PROFILE_COLORS, type PublicProfile } from '@/db/profiles';
+import { downloadText } from '@/db/backup';
 import { useSession } from '@/stores/session';
 import { toUserMessage } from '@/lib/errors';
-import { passwordProblem } from '@/security/crypto';
+import { generateRecoveryKey, passwordProblem } from '@/security/crypto';
 
 export function Avatar({ p, size = 56 }: { p: Pick<PublicProfile, 'name' | 'color'>; size?: number }) {
   return (
@@ -32,7 +33,51 @@ function useCountdown(until: number | null) {
   return until && until > now ? Math.ceil((until - now) / 1000) : 0;
 }
 
-export function NewProfileForm({ onCreated, onCancel }: { onCreated: (p: PublicProfile, password: string | null) => void; onCancel?: () => void }) {
+/** One-time display for a generated recovery key with copy and download actions. */
+export function RecoveryKeyCard({ profileName, recoveryKey, onDone, doneLabel = 'Continue' }: { profileName: string; recoveryKey: string; onDone: () => void; doneLabel?: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(recoveryKey);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard may be blocked in insecure contexts */
+    }
+  };
+  const download = () => {
+    const safe = profileName.toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'profile';
+    downloadText(`ironlog-recovery-${safe}.txt`, `IRONLOG Recovery Key (${profileName})\n\n${recoveryKey}\n\nKeep this key private. Anyone with it can reset the profile password on this device.\n`, 'text/plain');
+  };
+  return (
+    <div className="space-y-4">
+      <div className="card space-y-3 p-4">
+        <div className="flex items-center gap-2 text-sm font-medium text-muted">
+          <KeyRound size={16} aria-hidden="true" /> Recovery key
+        </div>
+        <p className="select-all break-all rounded bg-raised px-3 py-2.5 font-mono text-sm tracking-wider text-ink" data-testid="recovery-key-value">
+          {recoveryKey}
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <Button size="sm" icon={copied ? <Check size={16} /> : <Copy size={16} />} onClick={() => void copy()}>
+            {copied ? 'Copied' : 'Copy key'}
+          </Button>
+          <Button size="sm" icon={<Download size={16} />} onClick={download}>
+            Save .txt
+          </Button>
+        </div>
+      </div>
+      <p className="text-sm text-muted">
+        Save this recovery key somewhere safe. It’s shown once and is the only way to reset a forgotten password without losing your data.
+      </p>
+      <Button variant="primary" block onClick={onDone}>
+        {doneLabel}
+      </Button>
+    </div>
+  );
+}
+
+export function NewProfileForm({ onCreated, onCancel }: { onCreated: (p: PublicProfile, password: string | null, recoveryKey: string | null) => void; onCancel?: () => void }) {
   const [name, setName] = useState('');
   const [protect, setProtect] = useState(false);
   const [pw, setPw] = useState('');
@@ -47,14 +92,16 @@ export function NewProfileForm({ onCreated, onCancel }: { onCreated: (p: PublicP
         e.preventDefault();
         setError(null);
         if (protect) {
-          const problem = passwordProblem(pw);
+          const problem = passwordProblem(pw, name);
           if (problem) return setError(problem);
           if (pw !== pw2) return setError('The passwords don’t match.');
         }
         setBusy(true);
         try {
           const secret = protect ? pw : null;
-          onCreated(await createProfile(name, secret), secret);
+          const recoveryKey = protect ? generateRecoveryKey() : null;
+          const created = await createProfile(name, secret, recoveryKey ? { recoveryKey } : undefined);
+          onCreated(created, secret, recoveryKey);
         } catch (err) {
           setError(toUserMessage(err));
         } finally {
@@ -74,7 +121,7 @@ export function NewProfileForm({ onCreated, onCancel }: { onCreated: (p: PublicP
           <Field label="Confirm password" htmlFor="np-pw2">
             <PasswordInput id="np-pw2" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
           </Field>
-          <p className="text-sm text-muted">There’s no way to recover a forgotten password. Keep a backup of your data.</p>
+          <p className="text-sm text-muted">A one-time recovery key will be generated so you can reset your password if you forget it.</p>
         </>
       )}
       {error && (
@@ -102,6 +149,13 @@ export function ProfileGate() {
   const [profiles, setProfiles] = useState<PublicProfile[] | null>(null);
   const [selected, setSelected] = useState<PublicProfile | null>(null);
   const [adding, setAdding] = useState(false);
+  const [recovering, setRecovering] = useState(false);
+  const [recKey, setRecKey] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [newPw2, setNewPw2] = useState('');
+  const [eraseOpen, setEraseOpen] = useState(false);
+  const [eraseName, setEraseName] = useState('');
+  const [recoveryPrompt, setRecoveryPrompt] = useState<{ profile: PublicProfile; password: string; key: string } | null>(null);
   const [pw, setPw] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [retryAt, setRetryAt] = useState<number | null>(null);
@@ -139,8 +193,46 @@ export function ProfileGate() {
     setError(null);
     setRetryAt(p.lockedUntil > Date.now() ? p.lockedUntil : null);
     setPw('');
+    setRecovering(false);
+    setRecKey('');
+    setNewPw('');
+    setNewPw2('');
+    setEraseOpen(false);
+    setEraseName('');
     if (p.hasPassword) setSelected(p);
     else void tryOpen(p, null);
+  };
+
+  const resetWithKey = async () => {
+    if (!selected) return;
+    setError(null);
+    const problem = passwordProblem(newPw, selected.name);
+    if (problem) return setError(problem);
+    if (newPw !== newPw2) return setError('The passwords don’t match.');
+    setBusy(true);
+    try {
+      const r = await resetPasswordWithRecoveryKey(selected.id, recKey, newPw);
+      if (r.ok) {
+        setRecovering(false);
+        setRecKey('');
+        setNewPw('');
+        setNewPw2('');
+        setRecoveryPrompt({ profile: r.profile, password: newPw, key: r.recoveryKey });
+        return;
+      }
+      if (r.reason === 'locked') {
+        setRetryAt(r.retryAt ?? null);
+        setError('Too many wrong attempts. Wait before trying again.');
+      } else if (r.reason === 'unavailable') {
+        setError('No recovery key was set for this profile.');
+      } else {
+        setError(`Invalid recovery key. ${r.attemptsLeft} attempt${r.attemptsLeft === 1 ? '' : 's'} left before a short lockout.`);
+      }
+    } catch (e) {
+      setError(toUserMessage(e));
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (profiles === null) return <Spinner label="Opening IRONLOG" />;
@@ -150,19 +242,116 @@ export function ProfileGate() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col px-6 py-10 safe-top">
       <Logo />
-      {noProfiles || adding ? (
+      {recoveryPrompt ? (
+        <>
+          <h1 className="mb-1 mt-10 text-[34px]">Save your recovery key</h1>
+          <p className="mb-6 text-muted">Profile: {recoveryPrompt.profile.name}</p>
+          <RecoveryKeyCard
+            profileName={recoveryPrompt.profile.name}
+            recoveryKey={recoveryPrompt.key}
+            onDone={() => {
+              const target = recoveryPrompt;
+              setRecoveryPrompt(null);
+              void refresh();
+              void tryOpen(target.profile, target.password);
+            }}
+          />
+        </>
+      ) : noProfiles || adding ? (
         <>
           <h1 className={clsx('mt-10 text-[34px]', noProfiles ? 'mb-1' : 'mb-5')}>{noProfiles ? 'Create user' : 'New profile'}</h1>
           {noProfiles && <p className="mb-6 text-muted">Create a local profile to store your workouts, routines and settings on this device.</p>}
           <NewProfileForm
             onCancel={noProfiles ? undefined : () => setAdding(false)}
-            onCreated={(p, createdPw) => {
+            onCreated={(p, createdPw, recoveryKey) => {
               setAdding(false);
               void refresh();
-              void tryOpen(p, createdPw);
+              if (createdPw && recoveryKey) setRecoveryPrompt({ profile: p, password: createdPw, key: recoveryKey });
+              else void tryOpen(p, createdPw);
             }}
           />
           {noProfiles && <p className="mt-auto pt-10 text-center text-sm text-faint">Data stays in this browser. Nothing is uploaded.</p>}
+        </>
+      ) : selected && recovering ? (
+        <>
+          <div className="mt-10 flex flex-col items-center text-center">
+            <Avatar p={selected} size={72} />
+            <h1 className="mt-4 text-[30px]">Reset password</h1>
+            <p className="text-muted">{selected.name}</p>
+          </div>
+          {selected.hasRecoveryKey ? (
+            <form
+              noValidate
+              className="mt-6 space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void resetWithKey();
+              }}
+            >
+              <Field label="Recovery key" htmlFor="rec-key" hint="24-character key shown when you set your password.">
+                <TextInput id="rec-key" autoComplete="off" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" value={recKey} onChange={(e) => setRecKey(e.target.value)} disabled={wait > 0} autoFocus />
+              </Field>
+              <Field label="New password" htmlFor="rec-pw" hint="At least 8 characters.">
+                <PasswordInput id="rec-pw" autoComplete="new-password" value={newPw} onChange={(e) => setNewPw(e.target.value)} disabled={wait > 0} />
+              </Field>
+              <Field label="Confirm new password" htmlFor="rec-pw2">
+                <PasswordInput id="rec-pw2" autoComplete="new-password" value={newPw2} onChange={(e) => setNewPw2(e.target.value)} disabled={wait > 0} />
+              </Field>
+              {error && (
+                <p role="alert" className="text-danger">
+                  {error}
+                  {wait > 0 && ` Try again in ${wait}s.`}
+                </p>
+              )}
+              <Button type="submit" variant="primary" size="lg" block disabled={busy || !recKey.trim() || wait > 0}>
+                Reset password
+              </Button>
+            </form>
+          ) : (
+            <p className="mt-6 rounded-lg border border-line bg-surface p-4 text-sm text-muted">
+              No recovery key was set for this profile. Locked data cannot be accessed without the password.
+            </p>
+          )}
+          <Button variant="ghost" block className="mt-3" onClick={() => { setRecovering(false); setError(null); }}>
+            Back to password unlock
+          </Button>
+          <div className="mt-8 border-t border-line pt-5">
+            {!eraseOpen ? (
+              <button type="button" className="text-sm text-muted underline hover:text-ink" onClick={() => { setEraseOpen(true); setEraseName(''); setError(null); }}>
+                Lost both password and recovery key?
+              </button>
+            ) : (
+              <div className="space-y-3 rounded-lg border border-danger/40 bg-surface p-4">
+                <p className="text-sm text-muted">
+                  Locked data is never exposed without your password or recovery key. To start fresh, you can permanently erase this profile and all its workouts.
+                </p>
+                <Field label={`Type ${selected.name} to confirm`} htmlFor="erase-name">
+                  <TextInput id="erase-name" autoComplete="off" value={eraseName} onChange={(e) => setEraseName(e.target.value)} />
+                </Field>
+                <Button
+                  variant="danger"
+                  block
+                  disabled={busy || eraseName.trim().toLowerCase() !== selected.name.toLowerCase()}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      await eraseLockedProfile(selected.id, eraseName);
+                      setSelected(null);
+                      setRecovering(false);
+                      setEraseOpen(false);
+                      await refresh();
+                    } catch (e) {
+                      setError(toUserMessage(e));
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  Erase profile &amp; start over
+                </Button>
+              </div>
+            )}
+          </div>
         </>
       ) : selected ? (
         <>
@@ -190,6 +379,9 @@ export function ProfileGate() {
             )}
             <Button type="submit" variant="primary" size="lg" block disabled={busy || !pw || wait > 0} icon={<Lock size={18} />}>
               Unlock
+            </Button>
+            <Button variant="ghost" block onClick={() => { setRecovering(true); setError(null); }}>
+              Forgot password?
             </Button>
             <Button variant="ghost" block onClick={() => setSelected(null)}>
               Choose another profile

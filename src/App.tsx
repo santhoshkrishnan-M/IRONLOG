@@ -149,10 +149,14 @@ function AutoLock() {
     events.forEach((e) => window.addEventListener(e, bump, { passive: true }));
     const onVis = () => (document.visibilityState === 'visible' ? check() : undefined);
     document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', check);
+    window.addEventListener('pageshow', check);
     const t = setInterval(check, 10_000);
     return () => {
       events.forEach((e) => window.removeEventListener(e, bump));
       document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('focus', check);
+      window.removeEventListener('pageshow', check);
       clearInterval(t);
     };
   }, [profile, lock]);

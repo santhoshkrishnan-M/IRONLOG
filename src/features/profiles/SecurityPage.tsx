@@ -4,15 +4,15 @@ import { Page, Section } from '@/components/layout/Page';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Field, PasswordInput, Select, TextInput } from '@/components/ui/Form';
-import { deleteProfile, getProfile, listProfiles, setProfilePassword, updateProfile, PROFILE_COLORS, type PublicProfile } from '@/db/profiles';
+import { deleteProfile, getProfile, listProfiles, regenerateRecoveryKey, setProfilePassword, updateProfile, PROFILE_COLORS, type PublicProfile } from '@/db/profiles';
 import { useSession } from '@/stores/session';
-import { passwordProblem } from '@/security/crypto';
+import { generateRecoveryKey, passwordProblem } from '@/security/crypto';
 import { toUserMessage } from '@/lib/errors';
 import { toast } from '@/stores/ui';
-import { Avatar, NewProfileForm } from './ProfileGate';
+import { Avatar, NewProfileForm, RecoveryKeyCard } from './ProfileGate';
 import { relativeDay } from '@/lib/dates';
 
-function PasswordDialog({ open, onClose, profile, onDone }: { open: boolean; onClose: () => void; profile: PublicProfile; onDone: () => void }) {
+function PasswordDialog({ open, onClose, profile, onDone }: { open: boolean; onClose: () => void; profile: PublicProfile; onDone: (recoveryKey?: string | null) => void }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
@@ -30,15 +30,16 @@ function PasswordDialog({ open, onClose, profile, onDone }: { open: boolean; onC
   const submit = async (remove: boolean) => {
     setError(null);
     if (!remove) {
-      const p = passwordProblem(next);
+      const p = passwordProblem(next, profile.name);
       if (p) return setError(p);
       if (next !== confirmPw) return setError('The new passwords don’t match.');
     }
     setBusy(true);
     try {
-      await setProfilePassword(profile.id, profile.hasPassword ? current : null, remove ? null : next);
+      const newRecovery = !remove && !profile.hasRecoveryKey ? generateRecoveryKey() : null;
+      await setProfilePassword(profile.id, profile.hasPassword ? current : null, remove ? null : next, newRecovery ? { recoveryKey: newRecovery } : undefined);
       toast.success(remove ? 'Password removed.' : 'Password saved.');
-      onDone();
+      onDone(newRecovery);
       onClose();
     } catch (e) {
       setError(toUserMessage(e));
@@ -87,6 +88,11 @@ export default function SecurityPage() {
   const [delName, setDelName] = useState('');
   const [delError, setDelError] = useState<string | null>(null);
   const [delBusy, setDelBusy] = useState(false);
+  const [regenOpen, setRegenOpen] = useState(false);
+  const [regenPw, setRegenPw] = useState('');
+  const [regenError, setRegenError] = useState<string | null>(null);
+  const [regenBusy, setRegenBusy] = useState(false);
+  const [recoveryModal, setRecoveryModal] = useState<{ name: string; key: string } | null>(null);
 
   const refresh = async () => {
     if (!profile) return;
@@ -158,9 +164,21 @@ export default function SecurityPage() {
                   <option value={0}>Never</option>
                 </Select>
               </Field>
-              <Button variant="primary" icon={<Lock size={18} />} onClick={() => void lock()}>
-                Lock now
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="primary" icon={<Lock size={18} />} onClick={() => void lock()}>
+                  Lock now
+                </Button>
+                <Button
+                  icon={<KeyRound size={18} />}
+                  onClick={() => {
+                    setRegenPw('');
+                    setRegenError(null);
+                    setRegenOpen(true);
+                  }}
+                >
+                  {profile.hasRecoveryKey ? 'Rotate recovery key' : 'Generate recovery key'}
+                </Button>
+              </div>
             </>
           )}
         </div>
@@ -195,8 +213,8 @@ export default function SecurityPage() {
         <ul className="card space-y-2 p-4 text-[15px]">
           {[
             'Each profile has its own separate database, so data never mixes.',
-            'Passwords are hashed with PBKDF2-SHA256 (310,000 rounds, random salt) and never stored in plain text.',
-            'Five wrong passwords trigger a lockout that grows to 15 minutes.',
+            'Passwords and 120-bit recovery keys are hashed with PBKDF2-SHA256 (310,000 rounds, random salt) and never stored in plain text.',
+            'Five wrong password or recovery-key attempts trigger an exponential lockout up to 15 minutes.',
             'Backups can be encrypted with AES-256-GCM using a password you choose.',
             'A strict Content Security Policy blocks scripts from other sites, and nothing is sent over the network.',
             'Everything you type is shown as plain text, never run as code, and every import is validated first.',
@@ -220,14 +238,55 @@ export default function SecurityPage() {
         </div>
       </Section>
 
-      <PasswordDialog open={pwOpen} onClose={() => setPwOpen(false)} profile={profile} onDone={() => void refresh()} />
+      <PasswordDialog
+        open={pwOpen}
+        onClose={() => setPwOpen(false)}
+        profile={profile}
+        onDone={(recoveryKey) => {
+          void refresh();
+          if (recoveryKey) setRecoveryModal({ name: profile.name, key: recoveryKey });
+        }}
+      />
+      <Dialog open={regenOpen} onClose={() => setRegenOpen(false)} title="Generate new recovery key" size="sm">
+        <form
+          className="space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setRegenError(null);
+            setRegenBusy(true);
+            try {
+              const key = await regenerateRecoveryKey(profile.id, regenPw);
+              setRegenOpen(false);
+              await refresh();
+              setRecoveryModal({ name: profile.name, key });
+            } catch (err) {
+              setRegenError(toUserMessage(err));
+            } finally {
+              setRegenBusy(false);
+            }
+          }}
+        >
+          <p className="text-sm text-muted">This replaces any previous recovery key for {profile.name}.</p>
+          <Field label="Current password" htmlFor="regen-pw">
+            <PasswordInput id="regen-pw" autoComplete="current-password" value={regenPw} onChange={(e) => setRegenPw(e.target.value)} />
+          </Field>
+          {regenError && <p role="alert" className="text-danger">{regenError}</p>}
+          <Button type="submit" variant="primary" block disabled={regenBusy || !regenPw}>
+            Generate recovery key
+          </Button>
+        </form>
+      </Dialog>
+      <Dialog open={!!recoveryModal} onClose={() => setRecoveryModal(null)} title={`Save recovery key (${recoveryModal?.name ?? ''})`} size="sm">
+        {recoveryModal && <RecoveryKeyCard profileName={recoveryModal.name} recoveryKey={recoveryModal.key} doneLabel="Done" onDone={() => setRecoveryModal(null)} />}
+      </Dialog>
       <Dialog open={adding} onClose={() => setAdding(false)} title="Add profile" size="sm">
         <NewProfileForm
           onCancel={() => setAdding(false)}
-          onCreated={(p) => {
+          onCreated={(p, _pw, recoveryKey) => {
             setAdding(false);
             void refresh();
             toast.success(`Profile “${p.name}” created.`, { label: 'Switch', run: () => void lock() });
+            if (recoveryKey) setRecoveryModal({ name: p.name, key: recoveryKey });
           }}
         />
       </Dialog>

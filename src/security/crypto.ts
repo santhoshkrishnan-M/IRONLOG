@@ -132,12 +132,30 @@ const COMMON_PASSWORDS = new Set([
   'ironlog123',
 ]);
 
-/** Basic strength rules: long enough, not trivially repetitive or generic. */
-export function passwordProblem(pw: string): string | null {
+const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** Generates a 120-bit (24-character) cryptographic recovery key formatted in 4-char groups. */
+export function generateRecoveryKey(): string {
+  const bytes = randomBytes(24);
+  let raw = '';
+  for (let i = 0; i < bytes.length; i++) {
+    raw += RECOVERY_ALPHABET[bytes[i]! & 31];
+  }
+  return raw.match(/.{1,4}/g)!.join('-');
+}
+
+/** Normalizes user-entered recovery keys by removing whitespace/dashes and uppercasing. */
+export function normalizeRecoveryKey(key: string): string {
+  return key.replace(/[\s-]+/g, '').toUpperCase();
+}
+
+/** Basic strength rules: long enough, not trivially repetitive, generic, or matching profile name. */
+export function passwordProblem(pw: string, profileName?: string): string | null {
   const trimmed = pw.trim();
   if (trimmed.length < 8) return 'Use at least 8 characters.';
   if (pw.length > 256) return 'Use at most 256 characters.';
   if (/^(.)\1+$/.test(trimmed)) return 'Don’t repeat a single character.';
   if (COMMON_PASSWORDS.has(trimmed.toLowerCase())) return 'That password is too common.';
+  if (profileName && trimmed.toLowerCase() === profileName.trim().toLowerCase()) return 'Don’t use your profile name as your password.';
   return null;
 }
