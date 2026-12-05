@@ -213,10 +213,9 @@ export default function SecurityPage() {
       <Section title="Delete this profile">
         <div className="card p-4">
           <p className="mb-3 text-muted">Removes this profile and all of its workouts, routines, measurements and photos from this device.</p>
-          <Button variant="danger" icon={<Trash2 size={18} />} disabled={others.length === 0} onClick={() => { setDelPw(''); setDelName(''); setDelError(null); setDeleting(true); }}>
+          <Button variant="danger" icon={<Trash2 size={18} />} onClick={() => { setDelPw(''); setDelName(''); setDelError(null); setDeleting(true); }}>
             Delete profile
           </Button>
-          {others.length === 0 && <p className="mt-2 text-sm text-faint">This is the only profile. To clear it, use Delete all data in Backup and restore.</p>}
         </div>
       </Section>
 
