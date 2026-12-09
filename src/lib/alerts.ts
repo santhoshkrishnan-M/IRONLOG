@@ -64,8 +64,8 @@ export async function notify(title: string, body: string) {
   if (!notificationsSupported() || Notification.permission !== 'granted') return;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (reg) await reg.showNotification(title, { body, icon: './icons/icon-192.png', tag: 'ironlog-rest', badge: './icons/icon-192.png' });
-    else new Notification(title, { body, tag: 'ironlog-rest' });
+    if (reg) await reg.showNotification(title, { body, icon: './icons/icon-192.png', tag: 'atlys-rest', badge: './icons/icon-192.png' });
+    else new Notification(title, { body, tag: 'atlys-rest' });
   } catch {
     /* ignore notification failures */
   }

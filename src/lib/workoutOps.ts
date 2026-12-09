@@ -146,6 +146,21 @@ export function removeSet(w: Workout, weId: string, setId: string): Workout {
   });
 }
 
+/** Re-inserts a removed set at its original index in the exercise; no-op if the exercise is gone. */
+export function restoreSet(w: Workout, weId: string, set: WorkoutSet, index: number): Workout {
+  if (!w.exercises.some((e) => e.id === weId)) return w;
+  return touch({
+    ...w,
+    exercises: w.exercises.map((e) => {
+      if (e.id !== weId) return e;
+      if (e.sets.some((s) => s.id === set.id)) return e;
+      const sets = [...e.sets];
+      sets.splice(Math.max(0, Math.min(index, sets.length)), 0, set);
+      return { ...e, sets };
+    }),
+  });
+}
+
 export function updateSet(w: Workout, weId: string, setId: string, patch: Partial<Omit<WorkoutSet, 'id'>>): Workout {
   return touch({
     ...w,

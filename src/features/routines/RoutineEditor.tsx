@@ -195,7 +195,7 @@ export default function RoutineEditor() {
                   <span className="text-center">{fields.includes('reps') ? 'Rep range' : 'Time'}</span>
                   <span />
                 </div>
-                {re.sets.map((s) => {
+                {re.sets.map((s, idx) => {
                   const label = SET_TYPE_SHORT[s.type] || String(++n);
                   const cls = 'h-10 w-full min-w-0 rounded bg-raised text-center num text-lg outline-none focus:ring-2 focus:ring-accent placeholder:text-faint';
                   return (
@@ -234,7 +234,23 @@ export default function RoutineEditor() {
                           onBlur={(e) => patchSet(re.id, s.id, { durationSec: parseClock(e.target.value) })}
                         />
                       )}
-                      <IconButton label="Delete set" tone="danger" onClick={() => patchEx(re.id, (x) => ({ ...x, sets: x.sets.filter((y) => y.id !== s.id) }))}>
+                      <IconButton
+                        label="Delete set"
+                        tone="danger"
+                        onClick={() => {
+                          patchEx(re.id, (x) => ({ ...x, sets: x.sets.filter((y) => y.id !== s.id) }));
+                          toast.success('Set deleted.', {
+                            label: 'Undo',
+                            run: () =>
+                              patchEx(re.id, (x) => {
+                                if (x.sets.some((y) => y.id === s.id)) return x;
+                                const next = [...x.sets];
+                                next.splice(Math.max(0, Math.min(idx, next.length)), 0, s);
+                                return { ...x, sets: next };
+                              }),
+                          });
+                        }}
+                      >
                         <Trash2 size={18} />
                       </IconButton>
                     </div>

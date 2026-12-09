@@ -19,7 +19,7 @@ interface PageProps {
 export function Page({ title, back, actions, children, wide, compactTitle, subtitle }: PageProps) {
   const navigate = useNavigate();
   useEffect(() => {
-    document.title = `${title} | IRONLOG`;
+    document.title = `${title} | ATLYS`;
   }, [title]);
   return (
     <div className={clsx('mx-auto w-full px-4 sm:px-6 lg:px-10', wide ? 'max-w-6xl' : 'max-w-3xl')}>

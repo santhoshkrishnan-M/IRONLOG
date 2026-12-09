@@ -155,3 +155,96 @@ test('warm-up sets are added from the working weight', async ({ page, errors }) 
   await page.getByRole('menuitem', { name: 'Plate calculator' }).click();
   await expect(page.getByRole('dialog', { name: 'Plate calculator' })).toContainText('Each side');
 });
+
+test('delete sets via button, undo toast, setting toggle, and check 360px layout with RPE', async ({ page, errors }) => {
+  void errors;
+  await startWorkoutWith(page, ['Bench Press (Barbell)']);
+  const bench = page.getByRole('region', { name: 'Bench Press (Barbell)' });
+  await bench.getByRole('button', { name: 'Add set' }).click();
+  await bench.getByRole('button', { name: 'Add set' }).click();
+  await expect(bench.getByTestId('set-row')).toHaveCount(3);
+
+  await bench.getByLabel('Weight in kg, Bench Press (Barbell), set 1').fill('60');
+  await bench.getByLabel('Reps, Bench Press (Barbell), set 1').fill('8');
+  await bench.getByRole('button', { name: 'Complete Bench Press (Barbell), set 1' }).click();
+  await page.getByTestId('rest-timer').getByRole('button', { name: 'Skip rest' }).click();
+
+  await bench.getByLabel('Weight in kg, Bench Press (Barbell), set 2').fill('75');
+  await bench.getByLabel('Reps, Bench Press (Barbell), set 2').fill('5');
+  await bench.getByRole('button', { name: 'Complete Bench Press (Barbell), set 2' }).click();
+  await page.getByTestId('rest-timer').getByRole('button', { name: 'Skip rest' }).click();
+
+  await bench.getByLabel('Weight in kg, Bench Press (Barbell), set 3').fill('80');
+  await bench.getByLabel('Reps, Bench Press (Barbell), set 3').fill('3');
+  await expect(page.getByTestId('live-sets')).toHaveText('2');
+
+  // a) Delete set 2 of 3 with the trash button; rows renumber and live Sets updates.
+  await bench.getByRole('button', { name: 'Delete Bench Press (Barbell), set 2' }).click();
+  await expect(bench.getByTestId('set-row')).toHaveCount(2);
+  await expect(bench.getByLabel('Weight in kg, Bench Press (Barbell), set 2')).toHaveValue('80');
+  await expect(page.getByTestId('live-sets')).toHaveText('1');
+
+  // b) Press Undo in the toast; set 2 returns with its values and completed state.
+  const undoToast = page.getByRole('status').filter({ hasText: 'Set deleted.' });
+  await expect(undoToast).toBeVisible();
+  await undoToast.getByRole('button', { name: 'Undo' }).click();
+  await expect(bench.getByTestId('set-row')).toHaveCount(3);
+  await expect(bench.getByLabel('Weight in kg, Bench Press (Barbell), set 2')).toHaveValue('75');
+  await expect(bench.getByLabel('Reps, Bench Press (Barbell), set 2')).toHaveValue('5');
+  await expect(bench.getByRole('button', { name: 'Completed Bench Press (Barbell), set 2' })).toBeVisible();
+  await expect(page.getByTestId('live-sets')).toHaveText('2');
+
+  // d) Turn "Show delete button on each set" off and enable RPE; verify 360px has no overflow.
+  await open(page, '/settings');
+  await page.getByRole('switch', { name: 'Show delete button on each set' }).click();
+  await page.getByRole('switch', { name: 'RPE column' }).click();
+  await open(page, '/workout');
+  const benchAgain = page.getByRole('region', { name: 'Bench Press (Barbell)' });
+  await expect(benchAgain.getByRole('button', { name: 'Delete Bench Press (Barbell), set 1' })).toHaveCount(0);
+
+  // Set-number menu still deletes.
+  await benchAgain.getByRole('button', { name: 'Set type for Bench Press (Barbell), set 3' }).click();
+  await page.getByRole('menuitem', { name: 'Delete set' }).click();
+  await expect(benchAgain.getByTestId('set-row')).toHaveCount(2);
+
+  // e) Turn the delete button back on and verify no horizontal overflow at 360px width with RPE enabled.
+  await open(page, '/settings');
+  await page.getByRole('switch', { name: 'Show delete button on each set' }).click();
+  await page.setViewportSize({ width: 360, height: 780 });
+  await open(page, '/workout');
+  await expect(page.getByRole('region', { name: 'Bench Press (Barbell)' }).getByRole('button', { name: 'Delete Bench Press (Barbell), set 1' })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(overflow).toBe(false);
+});
+
+test('swipe left deletes a set on mobile and short swipe snaps back', async ({ page, errors, isMobile }) => {
+  test.skip(!isMobile, 'Touch swipe test runs on mobile project.');
+  void errors;
+  await startWorkoutWith(page, ['Squat (Barbell)']);
+  const squat = page.getByRole('region', { name: 'Squat (Barbell)' });
+  await squat.getByRole('button', { name: 'Add set' }).click();
+  await expect(squat.getByTestId('set-row')).toHaveCount(2);
+
+  const row = squat.getByTestId('set-row').nth(1);
+  const box = await row.boundingBox();
+  if (!box) throw new Error('missing row bounding box');
+
+  const startX = box.x + box.width * 0.25;
+  const y = box.y + box.height / 2;
+
+  // Short swipe (~20% of width) over >220ms should snap back without deleting.
+  await row.dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: startX, clientY: y, isPrimary: true, bubbles: true });
+  await row.dispatchEvent('pointermove', { pointerId: 1, pointerType: 'touch', clientX: startX - 20, clientY: y, isPrimary: true, bubbles: true });
+  await row.dispatchEvent('pointermove', { pointerId: 1, pointerType: 'touch', clientX: startX - box.width * 0.2, clientY: y, isPrimary: true, bubbles: true });
+  await page.waitForTimeout(260);
+  await row.dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch', clientX: startX - box.width * 0.2, clientY: y, isPrimary: true, bubbles: true });
+  await expect(squat.getByTestId('set-row')).toHaveCount(2);
+
+  // Full swipe past 40% deletes the set and shows Undo toast.
+  await row.dispatchEvent('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: box.x + box.width * 0.8, clientY: y, isPrimary: true, bubbles: true });
+  await row.dispatchEvent('pointermove', { pointerId: 2, pointerType: 'touch', clientX: box.x + box.width * 0.7, clientY: y, isPrimary: true, bubbles: true });
+  await row.dispatchEvent('pointermove', { pointerId: 2, pointerType: 'touch', clientX: box.x + box.width * 0.2, clientY: y, isPrimary: true, bubbles: true });
+  await row.dispatchEvent('pointerup', { pointerId: 2, pointerType: 'touch', clientX: box.x + box.width * 0.2, clientY: y, isPrimary: true, bubbles: true });
+  await expect(squat.getByTestId('set-row')).toHaveCount(1);
+  await expect(page.getByRole('status').filter({ hasText: 'Set deleted.' })).toBeVisible();
+});

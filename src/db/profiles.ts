@@ -1,7 +1,7 @@
 // Profiles let several people share one device. Each profile has its own IndexedDB database,
 // so data never mixes, and may be protected by a password (stored only as a PBKDF2 hash).
 import Dexie, { type EntityTable } from 'dexie';
-import { IronlogDB } from './db';
+import { AtlysDB } from './db';
 import { generateRecoveryKey, hashPassword, normalizeRecoveryKey, passwordProblem, verifyPassword, type PasswordHash } from '@/security/crypto';
 import { AppError } from '@/lib/errors';
 import { uid } from '@/lib/id';
@@ -26,7 +26,7 @@ export type PublicProfile = Omit<Profile, 'password' | 'recoveryKeyHash'> & { ha
 class RegistryDB extends Dexie {
   profiles!: EntityTable<Profile, 'id'>;
   constructor() {
-    super('ironlog-registry');
+    super('atlys-registry');
     this.version(1).stores({ profiles: 'id, lastUsedAt' });
   }
 }
@@ -44,7 +44,7 @@ function toPublic({ password, recoveryKeyHash, ...p }: Profile): PublicProfile {
 export async function removeEmptyDefaultProfile(): Promise<void> {
   const def = await registry.profiles.get('default');
   if (!def || def.name !== 'Me' || def.password) return;
-  const d = new IronlogDB(def.dbName);
+  const d = new AtlysDB(def.dbName);
   try {
     const [w, r, b] = await Promise.all([d.workouts.count(), d.routines.count(), d.bodyEntries.count()]);
     if (w === 0 && r === 0 && b === 0) {
@@ -84,7 +84,7 @@ export async function createProfile(name: string, password: string | null, opts?
   const p: Profile = {
     id,
     name: n,
-    dbName: `ironlog-p-${id}`,
+    dbName: `atlys-p-${id}`,
     color: (await registry.profiles.count()) % PROFILE_COLORS.length,
     password: password != null ? await hashPassword(password) : null,
     recoveryKeyHash: password != null && opts?.recoveryKey ? await hashPassword(normalizeRecoveryKey(opts.recoveryKey)) : null,

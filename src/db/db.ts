@@ -13,7 +13,7 @@ import type {
 import { builtInExercises, SEED_VERSION } from './seed/exercises';
 import { computeSummary } from '@/lib/calc';
 
-export const DB_NAME = 'ironlog';
+export const DB_NAME = 'atlys';
 /** Current schema version. Backups record this so imports can be migrated or rejected. */
 export const SCHEMA_VERSION = 2;
 
@@ -31,6 +31,7 @@ export function defaultSettings(now = Date.now()): Settings {
     restNotifications: false,
     timerVolume: 0.6,
     rpeEnabled: false,
+    showSetDelete: true,
     countWarmups: false,
     keepAwake: true,
     prAlerts: true,
@@ -49,7 +50,7 @@ export function defaultSettings(now = Date.now()): Settings {
   };
 }
 
-export class IronlogDB extends Dexie {
+export class AtlysDB extends Dexie {
   exercises!: EntityTable<Exercise, 'id'>;
   workouts!: EntityTable<Workout, 'id'>;
   routines!: EntityTable<Routine, 'id'>;
@@ -112,13 +113,13 @@ async function populate(tx: Transaction) {
  * The open profile's database. Reassigned when the user switches profile; ES module live
  * bindings mean every importer sees the current database.
  */
-export let db = new IronlogDB();
+export let db = new AtlysDB();
 
 /** Closes the current database and opens (creating if needed) the given profile's database. */
-export async function switchDatabase(dbName: string): Promise<IronlogDB> {
+export async function switchDatabase(dbName: string): Promise<AtlysDB> {
   if (db.name !== dbName || !db.isOpen()) {
     db.close();
-    db = new IronlogDB(dbName);
+    db = new AtlysDB(dbName);
   }
   await db.open();
   await ensureSeed(db);
@@ -129,7 +130,7 @@ export async function switchDatabase(dbName: string): Promise<IronlogDB> {
  * Adds built-in exercises introduced by a newer app version without touching user edits.
  * Also repairs a missing settings row (e.g. after a partial import).
  */
-export async function ensureSeed(database: IronlogDB = db): Promise<void> {
+export async function ensureSeed(database: AtlysDB = db): Promise<void> {
   await database.transaction('rw', database.exercises, database.settings, database.meta, async () => {
     const meta = await database.meta.get('seedVersion');
     if (!meta || (meta.value as number) < SEED_VERSION) {

@@ -128,6 +128,7 @@ export const settingsSchema = z.object({
   restNotifications: z.boolean(),
   timerVolume: z.number().min(0).max(1),
   rpeEnabled: z.boolean(),
+  showSetDelete: z.boolean().default(true),
   countWarmups: z.boolean(),
   keepAwake: z.boolean(),
   prAlerts: z.boolean(),

@@ -4,7 +4,7 @@
 
 `AIshihzong/awesome-reverse-engineer-anything` is a curated list, not a toolkit. It tracks projects where AI agents reverse-engineered or rebuilt software, and records which ones used REA (morluto/rea). REA is an MCP server that drives Ghidra, IDA, Hopper and JADX against native binaries, APKs, Electron apps and websites.
 
-What applies to IRONLOG:
+What applies to ATLYS:
 
 - **Clean-room rebuild.** The list's `Rebuild` category describes the right approach here: study observable behaviour and write an original implementation. Examples are the WordCraft and PhotoCraft black-box rewrites.
 - **Behaviour first, with evidence.** Claims about the reference app are taken only from Hevy's public pages and help centre. Nothing is inferred from binaries.
@@ -15,7 +15,7 @@ What applies to IRONLOG:
 
 Sources: hevyapp.com, hevyapp.com/features and its sub-pages (set types, workout settings, exercise programming options, previous values), and the Hevy help centre's free-versus-Pro article. Read on 5 December 2026.
 
-| Area | Hevy (public pages) | IRONLOG |
+| Area | Hevy (public pages) | ATLYS |
 | --- | --- | --- |
 | Live workout logging | Yes | Yes |
 | Set types: warm-up, normal, drop, failure | Yes | Yes |

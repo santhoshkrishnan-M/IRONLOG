@@ -39,7 +39,7 @@ export default function ActiveWorkout() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    document.title = 'Workout | IRONLOG';
+    document.title = 'Workout | ATLYS';
   }, []);
 
   // Re-acquire the screen wake lock when returning to the app (browsers drop it when hidden).

@@ -36,6 +36,7 @@ test('works offline after the first visit', async ({ page, context, errors, isMo
   await startWorkoutWith(page, ['Bench Press (Barbell)']);
   await context.setOffline(true);
   await logSet(page, 'Bench Press (Barbell)', 0, '70', '5');
+  await page.waitForTimeout(400);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Completed Bench Press (Barbell), set 1' })).toBeVisible();
   await finishWorkout(page);

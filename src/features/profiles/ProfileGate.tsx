@@ -47,7 +47,7 @@ export function RecoveryKeyCard({ profileName, recoveryKey, onDone, doneLabel = 
   };
   const download = () => {
     const safe = profileName.toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'profile';
-    downloadText(`ironlog-recovery-${safe}.txt`, `IRONLOG Recovery Key (${profileName})\n\n${recoveryKey}\n\nKeep this key private. Anyone with it can reset the profile password on this device.\n`, 'text/plain');
+    downloadText(`atlys-recovery-${safe}.txt`, `ATLYS Recovery Key (${profileName})\n\n${recoveryKey}\n\nKeep this key private. Anyone with it can reset the profile password on this device.\n`, 'text/plain');
   };
   return (
     <div className="space-y-4">
@@ -164,7 +164,7 @@ export function ProfileGate() {
 
   const refresh = () => listProfiles().then(setProfiles);
   useEffect(() => {
-    document.title = 'IRONLOG';
+    document.title = 'ATLYS';
     void refresh();
   }, []);
 
@@ -235,7 +235,7 @@ export function ProfileGate() {
     }
   };
 
-  if (profiles === null) return <Spinner label="Opening IRONLOG" />;
+  if (profiles === null) return <Spinner label="Opening ATLYS" />;
 
   const noProfiles = profiles.length === 0;
 

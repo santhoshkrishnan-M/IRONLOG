@@ -19,7 +19,7 @@ export default defineConfig({
   plugins: [
     react(),
     {
-      name: 'ironlog-csp',
+      name: 'atlys-csp',
       apply: 'build',
       transformIndexHtml: (html) =>
         html.replace('<meta name="referrer"', `<meta http-equiv="Content-Security-Policy" content="${CSP}" />\n    <meta name="referrer"`),
@@ -27,10 +27,10 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['favicon.svg', 'icons/*.png'],
+      includeAssets: ['favicon.png', 'icons/*.png'],
       manifest: {
-        name: 'IRONLOG',
-        short_name: 'IRONLOG',
+        name: 'ATLYS',
+        short_name: 'ATLYS',
         description: 'Free, private, offline workout tracker.',
         theme_color: '#000000',
         background_color: '#000000',

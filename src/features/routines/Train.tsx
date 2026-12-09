@@ -65,7 +65,7 @@ function RoutineCard({ r, folders, lastAt, onMove }: { r: Routine; folders: Fold
             {
               label: 'Export file',
               icon: <Download />,
-              onSelect: () => downloadText(`${r.name.replace(/[^\w-]+/g, '-').toLowerCase()}.ironlog-routine.json`, JSON.stringify(routineToPayload(r, exMap), null, 2), 'application/json'),
+              onSelect: () => downloadText(`${r.name.replace(/[^\w-]+/g, '-').toLowerCase()}.atlys-routine.json`, JSON.stringify(routineToPayload(r, exMap), null, 2), 'application/json'),
             },
             {
               label: 'Delete',

@@ -1,6 +1,6 @@
 # Architecture
 
-IRONLOG is a static single-page app. It has no server: all data lives in IndexedDB in the user's browser.
+ATLYS is a static single-page app. It has no server: all data lives in IndexedDB in the user's browser.
 
 ```
 React UI (features/*)  ──reads──▶  useLiveQuery hooks (hooks/data.ts)
@@ -51,7 +51,7 @@ Backups record `schemaVersion`. Older backups are accepted and recomputed; newer
 
 ## Profiles (`src/db/profiles.ts`)
 
-A separate `ironlog-registry` database lists profiles. Each profile has its own Dexie database: `ironlog` for the first profile, which keeps pre-profile data, and `ironlog-p-<id>` for the others. Switching profile closes one Dexie instance and opens another (`switchDatabase`). The `db` export is a live ES-module binding, so every importer sees the current database.
+A separate `atlys-registry` database lists profiles. Each profile has its own Dexie database: `atlys` for the first profile, which keeps pre-profile data, and `atlys-p-<id>` for the others. Switching profile closes one Dexie instance and opens another (`switchDatabase`). The `db` export is a live ES-module binding, so every importer sees the current database.
 
 ## Personal records (`lib/calc.ts`)
 

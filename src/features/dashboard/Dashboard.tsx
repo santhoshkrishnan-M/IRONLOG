@@ -56,7 +56,7 @@ function Welcome() {
   return (
     <section className="card mb-8 p-5" aria-labelledby="welcome-title">
       <h2 id="welcome-title" className="text-2xl">
-        Welcome to IRONLOG
+        Welcome to ATLYS
       </h2>
       <p className="mt-1 text-muted">Everything stays on this device. There are no accounts, limits or subscriptions.</p>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">

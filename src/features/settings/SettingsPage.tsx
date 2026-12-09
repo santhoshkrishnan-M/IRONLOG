@@ -93,7 +93,7 @@ export default function SettingsPage() {
           <Switch label="Vibrate when rest ends" description="On phones that support it." checked={s.restVibrate} onChange={(restVibrate) => void save({ restVibrate })} />
           <Switch
             label="Notify when rest ends"
-            description={notificationsSupported() ? 'Shows a notification if IRONLOG is in the background.' : 'This browser doesn’t support notifications.'}
+            description={notificationsSupported() ? 'Shows a notification if ATLYS is in the background.' : 'This browser doesn’t support notifications.'}
             disabled={!notificationsSupported()}
             checked={s.restNotifications}
             onChange={async (on) => {
@@ -110,6 +110,7 @@ export default function SettingsPage() {
           <Switch label="Live personal record alerts" description="Tells you as soon as a set beats a record." checked={s.prAlerts} onChange={(prAlerts) => void save({ prAlerts })} />
           <Switch label="Keep screen awake" description="During a workout, where supported." checked={s.keepAwake} onChange={(keepAwake) => void save({ keepAwake })} />
           <Switch label="RPE column" description="Log rate of perceived exertion for each set." checked={s.rpeEnabled} onChange={(rpeEnabled) => void save({ rpeEnabled })} />
+          <Switch label="Show delete button on each set" checked={s.showSetDelete ?? true} onChange={(showSetDelete) => void save({ showSetDelete })} />
           <Switch label="Count warm-up sets in stats" description="Affects volume and set counts. Records never use warm-ups." checked={s.countWarmups} onChange={(countWarmups) => void save({ countWarmups })} />
           <div className="py-3">
             <span className="mb-1 block font-medium">Previous values</span>

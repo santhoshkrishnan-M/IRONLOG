@@ -1,7 +1,7 @@
 // Backup and restore. JSON backups are complete; CSV covers workouts and body entries for
 // spreadsheets. All imports are validated before anything is written.
 import { z } from 'zod';
-import { db, SCHEMA_VERSION, type IronlogDB } from './db';
+import { db, SCHEMA_VERSION, type AtlysDB } from './db';
 import type { BodyEntry, Exercise, Folder, ProgressPhoto, Routine, Settings, Workout, WorkoutExercise } from './types';
 import { EXERCISE_TYPES, MEASUREMENT_KEYS, SET_TYPES } from './types';
 import {
@@ -20,7 +20,7 @@ import { AppError } from '@/lib/errors';
 import { uid } from '@/lib/id';
 import { EMPTY_SUMMARY, blankSet } from '@/lib/workoutOps';
 
-export const BACKUP_FORMAT = 'ironlog-backup';
+export const BACKUP_FORMAT = 'atlys-backup';
 export const MAX_IMPORT_BYTES = 200 * 1024 * 1024;
 
 export interface BackupFile {
@@ -58,7 +58,7 @@ function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([bytes], { type: mime });
 }
 
-export async function createBackup(opts: { includePhotos: boolean }, database: IronlogDB = db): Promise<BackupFile> {
+export async function createBackup(opts: { includePhotos: boolean }, database: AtlysDB = db): Promise<BackupFile> {
   const [settings, exercises, workouts, routines, folders, bodyEntries] = await Promise.all([
     database.settings.get('app'),
     database.exercises.toArray(),
@@ -148,13 +148,13 @@ export function parseBackup(json: string): ParsedBackup {
   try {
     raw = JSON.parse(json);
   } catch {
-    throw new AppError('That file isn’t valid JSON. Choose an IRONLOG backup (.json).', 'import');
+    throw new AppError('That file isn’t valid JSON. Choose an ATLYS backup (.json).', 'import');
   }
   const env = envelopeSchema.safeParse(raw);
-  if (!env.success) throw new AppError('That file isn’t an IRONLOG backup.', 'import');
+  if (!env.success) throw new AppError('That file isn’t an ATLYS backup.', 'import');
   const { schemaVersion, data } = env.data;
   if (schemaVersion > SCHEMA_VERSION) {
-    throw new AppError(`This backup was made by a newer version of IRONLOG (format ${schemaVersion}). Update the app, then import again.`, 'import');
+    throw new AppError(`This backup was made by a newer version of ATLYS (format ${schemaVersion}). Update the app, then import again.`, 'import');
   }
   let settings: Settings | null = null;
   if (data.settings != null) {
@@ -175,7 +175,7 @@ export function parseBackup(json: string): ParsedBackup {
 }
 
 /** Writes a parsed backup. "merge" keeps existing data and overwrites matching ids; "replace" clears first. */
-export async function applyBackup(parsed: ParsedBackup, mode: 'merge' | 'replace', database: IronlogDB = db): Promise<ImportReport> {
+export async function applyBackup(parsed: ParsedBackup, mode: 'merge' | 'replace', database: AtlysDB = db): Promise<ImportReport> {
   const builtIns = builtInExercises(Date.now());
   const builtInIds = new Set(builtIns.map((e) => e.id));
   // Custom exercises must not shadow built-in ids.
@@ -227,7 +227,7 @@ export async function applyBackup(parsed: ParsedBackup, mode: 'merge' | 'replace
       if (parsed.photos.length) await database.photos.bulkPut(parsed.photos);
       if (parsed.settings) {
         try {
-          localStorage.setItem('ironlog-theme', parsed.settings.theme);
+          localStorage.setItem('atlys-theme', parsed.settings.theme);
         } catch {
           /* ignore */
         }
@@ -254,7 +254,7 @@ export const WORKOUT_CSV_HEADER = [
 ];
 const WORKOUT_TEXT_COLS = new Set([1, 4, 6, 9]);
 
-export async function workoutsToCsv(database: IronlogDB = db): Promise<string> {
+export async function workoutsToCsv(database: AtlysDB = db): Promise<string> {
   const [workouts, exercises] = await Promise.all([database.workouts.orderBy('startedAt').toArray(), database.exercises.toArray()]);
   const exMap = new Map(exercises.map((e) => [e.id, e]));
   const rows: unknown[][] = [];
@@ -277,7 +277,7 @@ export async function workoutsToCsv(database: IronlogDB = db): Promise<string> {
 
 export const BODY_CSV_HEADER = ['date', 'weight_kg', 'body_fat_pct', ...MEASUREMENT_KEYS.map((k) => `${k}_cm`), 'note'];
 
-export async function bodyToCsv(database: IronlogDB = db): Promise<string> {
+export async function bodyToCsv(database: AtlysDB = db): Promise<string> {
   const entries = await database.bodyEntries.orderBy('date').toArray();
   const rows = entries.map((e) => [e.date, e.weightKg ?? '', e.bodyFatPct ?? '', ...MEASUREMENT_KEYS.map((k) => e.measurements[k] ?? ''), e.note]);
   return toCsv(BODY_CSV_HEADER, rows, new Set([BODY_CSV_HEADER.length - 1]));
@@ -291,8 +291,8 @@ function num(s: string | undefined, label: string, row: number, int = false): nu
   return n;
 }
 
-/** Imports workouts from IRONLOG's CSV format. Unknown exercises are created as custom exercises. */
-export async function importWorkoutsCsv(text: string, database: IronlogDB = db): Promise<{ workouts: number; sets: number; newExercises: number }> {
+/** Imports workouts from ATLYS's CSV format. Unknown exercises are created as custom exercises. */
+export async function importWorkoutsCsv(text: string, database: AtlysDB = db): Promise<{ workouts: number; sets: number; newExercises: number }> {
   if (text.length > MAX_IMPORT_BYTES) throw new AppError('That file is too large to import.', 'import');
   let rows: Array<Record<string, string>>;
   try {
@@ -302,7 +302,7 @@ export async function importWorkoutsCsv(text: string, database: IronlogDB = db):
   }
   if (!rows.length) throw new AppError('The CSV file has no rows.', 'import');
   const required = ['workout_name', 'start_time', 'exercise'];
-  for (const k of required) if (!(k in rows[0]!)) throw new AppError(`The CSV is missing the “${k}” column. Use a file exported from IRONLOG.`, 'import');
+  for (const k of required) if (!(k in rows[0]!)) throw new AppError(`The CSV is missing the “${k}” column. Use a file exported from ATLYS.`, 'import');
 
   const exercises = await database.exercises.toArray();
   const byId = new Map(exercises.map((e) => [e.id, e]));

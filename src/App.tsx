@@ -48,7 +48,7 @@ function NotFound() {
   return (
     <div className="px-6 py-16 text-center">
       <h1 className="text-3xl">Page not found</h1>
-      <p className="mt-2 text-muted">That page doesn’t exist in IRONLOG.</p>
+      <p className="mt-2 text-muted">That page doesn’t exist in ATLYS.</p>
       <Link to="/" className="mt-6 inline-block font-semibold text-accent-ink underline">
         Go to Home
       </Link>
@@ -107,7 +107,7 @@ function ThemeSync() {
     };
     apply();
     try {
-      localStorage.setItem('ironlog-theme', theme);
+      localStorage.setItem('atlys-theme', theme);
     } catch {
       /* ignore */
     }
@@ -126,7 +126,7 @@ class RootBoundary extends Component<{ children: ReactNode }, { error: unknown }
     reportError(error, 'root');
   }
   render() {
-    if (this.state.error) return <ErrorState title="IRONLOG hit an error" message={toUserMessage(this.state.error)} onRetry={() => window.location.reload()} />;
+    if (this.state.error) return <ErrorState title="ATLYS hit an error" message={toUserMessage(this.state.error)} onRetry={() => window.location.reload()} />;
     return this.props.children;
   }
 }
@@ -198,8 +198,8 @@ export default function App() {
     return () => window.removeEventListener('unhandledrejection', onRejection);
   }, []);
 
-  if (boot === 'loading') return <Spinner label="Opening IRONLOG" />;
-  if (typeof boot === 'object') return <ErrorState title="IRONLOG couldn’t open its database" message={boot.error} onRetry={() => window.location.reload()} />;
+  if (boot === 'loading') return <Spinner label="Opening ATLYS" />;
+  if (typeof boot === 'object') return <ErrorState title="ATLYS couldn’t open its database" message={boot.error} onRetry={() => window.location.reload()} />;
 
   return (
     <RootBoundary>

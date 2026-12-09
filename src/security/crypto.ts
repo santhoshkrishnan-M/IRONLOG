@@ -7,7 +7,7 @@ export const PBKDF2_ITERATIONS = 310_000;
 
 function subtle(): SubtleCrypto {
   const s = globalThis.crypto?.subtle;
-  if (!s) throw new AppError('Secure cryptography is unavailable. Open IRONLOG over HTTPS or localhost.', 'validation');
+  if (!s) throw new AppError('Secure cryptography is unavailable. Open ATLYS over HTTPS or localhost.', 'validation');
   return s;
 }
 
@@ -56,7 +56,7 @@ export async function verifyPassword(password: string, stored: PasswordHash): Pr
   return diff === 0;
 }
 
-export const ENCRYPTED_FORMAT = 'ironlog-encrypted';
+export const ENCRYPTED_FORMAT = 'atlys-encrypted';
 
 export interface EncryptedFile {
   format: typeof ENCRYPTED_FORMAT;
@@ -127,9 +127,9 @@ const COMMON_PASSWORDS = new Set([
   'default1',
   'iloveyou',
   'test1234',
-  'ironlog',
-  'ironlog1',
-  'ironlog123',
+  'atlys',
+  'atlys1',
+  'atlys123',
 ]);
 
 const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

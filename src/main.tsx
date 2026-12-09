@@ -16,10 +16,10 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     .then(({ registerSW }) => {
       const update = registerSW({
         onNeedRefresh() {
-          toast.success('A new version of IRONLOG is ready.', { label: 'Reload', run: () => void update(true) });
+          toast.success('A new version of ATLYS is ready.', { label: 'Reload', run: () => void update(true) });
         },
         onOfflineReady() {
-          toast.info('IRONLOG is ready to work offline.');
+          toast.info('ATLYS is ready to work offline.');
         },
       });
     })

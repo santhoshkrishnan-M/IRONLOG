@@ -5,7 +5,7 @@ import { exerciseSchema, routineSetSchema } from '@/db/schemas';
 import { uid } from './id';
 import { AppError } from './errors';
 
-export const ROUTINE_FORMAT = 'ironlog-routine';
+export const ROUTINE_FORMAT = 'atlys-routine';
 
 const payloadSchema = z.object({
   format: z.literal(ROUTINE_FORMAT),
@@ -69,7 +69,7 @@ export function parseRoutinePayload(input: string, encoded = false): RoutinePayl
     throw new AppError('This routine link or file is damaged.', 'import');
   }
   const r = payloadSchema.safeParse(raw);
-  if (!r.success) throw new AppError('This isn’t a valid IRONLOG routine.', 'import');
+  if (!r.success) throw new AppError('This isn’t a valid ATLYS routine.', 'import');
   return r.data;
 }
 

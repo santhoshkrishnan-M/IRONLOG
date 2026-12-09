@@ -36,10 +36,10 @@ test('multiple profiles keep separate data and password profiles lock', async ({
   await page.getByRole('button', { name: 'Switch profile' }).first().click();
   await expect(page.getByRole('heading', { name: 'Who’s training?' })).toBeVisible();
   await page.getByRole('button', { name: /Ravi/ }).click();
-  await page.getByLabel('Password').fill('wrong-password');
+  await page.getByLabel('Password', { exact: true }).fill('wrong-password');
   await page.getByRole('button', { name: 'Unlock' }).click();
   await expect(page.getByRole('alert')).toContainText('Wrong password');
-  await page.getByLabel('Password').fill('ravi-lifts-2026');
+  await page.getByLabel('Password', { exact: true }).fill('ravi-lifts-2026');
   await page.getByRole('button', { name: 'Unlock' }).click();
   await expect(page.getByRole('heading', { name: 'Who’s training?' })).toBeHidden();
   await open(page, '/');
@@ -74,7 +74,7 @@ test('encrypted backup round trip', async ({ page, errors }, info) => {
   const path = info.outputPath('enc.json');
   await download.saveAs(path);
   const text = readFileSync(path, 'utf8');
-  expect(JSON.parse(text).format).toBe('ironlog-encrypted');
+  expect(JSON.parse(text).format).toBe('atlys-encrypted');
   expect(text).not.toContain('Leg Press');
 
   await page.getByTestId('import-json').setInputFiles(path);

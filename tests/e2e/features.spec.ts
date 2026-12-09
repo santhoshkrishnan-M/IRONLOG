@@ -31,8 +31,9 @@ test('copy a program from the library into a folder and duplicate a routine', as
   await open(page, '/programs');
   await page.getByRole('article').filter({ hasText: 'Push Pull Legs' }).getByRole('button', { name: 'Add to my routines' }).click();
   await expect(page).toHaveURL(/#\/train$/);
-  await expect(page.getByRole('heading', { name: 'Push Pull Legs' })).toBeVisible();
-  await expect(page.getByTestId('routine-card')).toHaveCount(3);
+  const pplSection = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Push Pull Legs' }) });
+  await expect(pplSection).toBeVisible();
+  await expect(pplSection.getByTestId('routine-card')).toHaveCount(3);
   const pull = page.getByTestId('routine-card').filter({ hasText: 'Pull' }).first();
   await pull.getByRole('button', { name: 'Options for Pull' }).click();
   await page.getByRole('menuitem', { name: 'Duplicate' }).click();
@@ -106,7 +107,7 @@ test('export a JSON backup, restore it, and reject a damaged file', async ({ pag
   const path = info.outputPath('backup.json');
   await download.saveAs(path);
   const backup = JSON.parse(readFileSync(path, 'utf8'));
-  expect(backup.format).toBe('ironlog-backup');
+  expect(backup.format).toBe('atlys-backup');
   expect(backup.data.workouts).toHaveLength(1);
 
   const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Workouts as CSV' }).click()]);
@@ -130,7 +131,7 @@ test('export a JSON backup, restore it, and reject a damaged file', async ({ pag
   await expect(page.getByTestId('total-workouts')).toHaveText('1');
 
   const bad = info.outputPath('bad.json');
-  writeFileSync(bad, '{"format":"ironlog-backup","schemaVersion":2,"data":{"workouts":[{"id":1}]}}');
+  writeFileSync(bad, '{"format":"atlys-backup","schemaVersion":2,"data":{"workouts":[{"id":1}]}}');
   await open(page, '/settings/data');
   await page.getByTestId('import-json').setInputFiles(bad);
   await expect(page.getByRole('alert')).toContainText('invalid data');

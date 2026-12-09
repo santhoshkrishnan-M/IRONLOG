@@ -10,6 +10,8 @@ import {
   newWorkout,
   nextInSuperset,
   removeExercise,
+  removeSet,
+  restoreSet,
   routineFromWorkout,
   toggleSupersetWithNext,
   updateSet,
@@ -99,5 +101,27 @@ describe('workout operations', () => {
     expect(d.endedAt).toBeNull();
     expect(d.exercises[0]?.sets[0]).toMatchObject({ weight: 100, reps: 5, completed: false });
     expect(d.exercises[0]?.sets[0]?.id).not.toBe(w.exercises[0]?.sets[0]?.id);
+  });
+
+  it('restores a deleted set at its original index and is a no-op if the exercise was removed', () => {
+    let w = addExercises(newWorkout(), ['squat-barbell'], ctx);
+    const weId = w.exercises[0]!.id;
+    w = addSet(w, weId);
+    w = addSet(w, weId);
+    const s1 = w.exercises[0]!.sets[0]!;
+    const s2 = w.exercises[0]!.sets[1]!;
+    const s3 = w.exercises[0]!.sets[2]!;
+    w = updateSet(w, weId, s2.id, { weight: 115, reps: 6, completed: true, completedAt: 12345 });
+    const removedSet = w.exercises[0]!.sets[1]!;
+
+    const afterDelete = removeSet(w, weId, s2.id);
+    expect(afterDelete.exercises[0]?.sets.map((s) => s.id)).toEqual([s1.id, s3.id]);
+
+    const restored = restoreSet(afterDelete, weId, removedSet, 1);
+    expect(restored.exercises[0]?.sets.map((s) => s.id)).toEqual([s1.id, s2.id, s3.id]);
+    expect(restored.exercises[0]?.sets[1]).toEqual(removedSet);
+
+    const withoutExercise = removeExercise(afterDelete, weId);
+    expect(restoreSet(withoutExercise, weId, removedSet, 1)).toBe(withoutExercise);
   });
 });

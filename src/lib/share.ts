@@ -34,7 +34,7 @@ export function workoutShareText(w: Workout, exMap: ExerciseMap, s: Settings, pr
     lines.push(`${exMap.get(we.exerciseId)?.name ?? 'Exercise'}: ${n} set${n === 1 ? '' : 's'}, best ${bestSetText(we, exMap, s)}`);
   }
   if (prs.length) lines.push('', `${prs.length} personal record${prs.length > 1 ? 's' : ''}`);
-  lines.push('', 'Logged with IRONLOG');
+  lines.push('', 'Logged with ATLYS');
   return lines.join('\n');
 }
 
@@ -60,7 +60,7 @@ export async function renderShareImage(w: Workout, exMap: ExerciseMap, s: Settin
   g.fillRect(0, 0, W, 14);
   g.fillStyle = '#F5F5F4';
   g.font = `700 40px ${display}`;
-  g.fillText('IRONLOG', 72, 110);
+  g.fillText('ATLYS', 72, 110);
   g.font = `600 84px ${display}`;
   g.fillText(w.name.slice(0, 28), 72, 220);
   g.fillStyle = '#A0A1A8';

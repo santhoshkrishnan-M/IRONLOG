@@ -1,4 +1,4 @@
-// Domain model for IRONLOG. All weights are stored in kilograms, distances in metres,
+// Domain model for ATLYS. All weights are stored in kilograms, distances in metres,
 // durations in seconds and timestamps as epoch milliseconds. Display conversion happens in the UI.
 
 export const MUSCLES = [
@@ -223,6 +223,7 @@ export interface Settings {
   restNotifications: boolean;
   timerVolume: number;
   rpeEnabled: boolean;
+  showSetDelete: boolean;
   countWarmups: boolean;
   keepAwake: boolean;
   prAlerts: boolean;

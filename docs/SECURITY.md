@@ -2,7 +2,7 @@
 
 ## Threat model
 
-IRONLOG has no server, so there are no accounts to breach, no API to attack and no data in transit. The risks that remain are:
+ATLYS has no server, so there are no accounts to breach, no API to attack and no data in transit. The risks that remain are:
 
 1. Other people using the same device or browser.
 2. Malicious content in imported files or shared routine links.

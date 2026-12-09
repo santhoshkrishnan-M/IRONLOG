@@ -57,7 +57,7 @@ export function ShareButtons({ workout, exMap, settings, prs }: { workout: Worko
     try {
       const text = workoutShareText(workout, exMap, settings, prs);
       const img = asImage ? await renderShareImage(workout, exMap, settings, prs) : null;
-      const r = await shareWorkout(text, img, `ironlog-${workout.name.replace(/[^\w-]+/g, '-').toLowerCase()}.png`);
+      const r = await shareWorkout(text, img, `atlys-${workout.name.replace(/[^\w-]+/g, '-').toLowerCase()}.png`);
       if (r === 'copied') toast.success('Workout summary copied.');
       if (r === 'downloaded') toast.success('Image saved to your downloads.');
     } catch (e) {

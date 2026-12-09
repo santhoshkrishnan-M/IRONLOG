@@ -1,11 +1,22 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Check, Pause, Play, Trash2, Trophy } from 'lucide-react';
 import clsx from 'clsx';
 import type { DistanceUnit, ExerciseType, SetType, Unit, WorkoutSet } from '@/db/types';
+import { IconButton } from '@/components/ui/Button';
 import { Menu } from '@/components/ui/Menu';
 import { NumberInput } from '@/components/ui/Form';
 import { SET_TYPE_LABEL, SET_TYPE_SHORT, fieldsFor } from '@/lib/labels';
 import { formatClock, fromDisplayDistance, fromDisplayWeight, parseClock, toDisplayDistance, toDisplayWeight, formatNumber } from '@/lib/units';
+
+/** Shared grid template for ExerciseBlock headers and SetRow cells so columns align across viewports. */
+export function setGridColumns(fieldCount: number, showRpe: boolean, showDelete: boolean): string {
+  const inputs = Array.from({ length: fieldCount }, () => 'minmax(46px,76px)').join(' ');
+  return `32px minmax(0,1fr) ${inputs}${showRpe ? ' 38px' : ''} 44px${showDelete ? ' 44px' : ''}`;
+}
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 const TYPE_COLOR: Record<SetType, string> = {
   warmup: 'text-warmup',
@@ -89,42 +100,169 @@ interface SetRowProps {
   dUnit: DistanceUnit;
   previous: WorkoutSet | undefined;
   rpeEnabled: boolean;
+  showDelete: boolean;
+  swipeOpen: boolean;
   isPr: boolean;
   live: boolean;
   exerciseName: string;
   onChange: (setId: string, patch: Partial<WorkoutSet>) => void;
   onToggle: (setId: string) => void;
   onRemove: (setId: string) => void;
+  onSwipeOpen: (setId: string) => void;
 }
 
-export const SetRow = memo(function SetRow({ set, index, number, type, unit, dUnit, previous, rpeEnabled, isPr, live, exerciseName, onChange, onToggle, onRemove }: SetRowProps) {
+export const SetRow = memo(function SetRow({
+  set,
+  index,
+  number,
+  type,
+  unit,
+  dUnit,
+  previous,
+  rpeEnabled,
+  showDelete,
+  swipeOpen,
+  isPr,
+  live,
+  exerciseName,
+  onChange,
+  onToggle,
+  onRemove,
+  onSwipeOpen,
+}: SetRowProps) {
   const fields = fieldsFor(type);
   const prevText = previousLabel(previous, type, unit, dUnit);
   const tag = SET_TYPE_SHORT[set.type] || String(number);
   const rowLabel = `${exerciseName}, set ${index + 1}`;
+  const showRpe = rpeEnabled && fields.includes('reps');
+
+  const rowRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ id: number; startX: number; startY: number; startTime: number; active: boolean } | null>(null);
+  const [offsetX, setOffsetX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    if (!swipeOpen && !dragRef.current?.active && offsetX !== 0) {
+      setOffsetX(0);
+    }
+  }, [swipeOpen, offsetX]);
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if ((e.target as HTMLElement | null)?.closest('input, select, textarea')) return;
+    dragRef.current = { id: e.pointerId, startX: e.clientX, startY: e.clientY, startTime: performance.now(), active: false };
+  };
+
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
+    const width = rowRef.current?.offsetWidth || 300;
+    if (!d.active) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) {
+        dragRef.current = null;
+        return;
+      }
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+        if (dx > 0) {
+          dragRef.current = null;
+          return;
+        }
+        d.active = true;
+        onSwipeOpen(set.id);
+        setDragging(true);
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          /* ignore synthetic events without active pointer */
+        }
+      } else {
+        return;
+      }
+    }
+    if (prefersReducedMotion()) {
+      if (-dx > width * 0.4) {
+        dragRef.current = null;
+        setDragging(false);
+        onRemove(set.id);
+      }
+      return;
+    }
+    setOffsetX(Math.min(0, Math.max(-width, dx)));
+  };
+
+  const finishSwipe = (e: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    const wasActive = d.active;
+    const dx = e.clientX - d.startX;
+    const elapsed = Math.max(1, performance.now() - d.startTime);
+    dragRef.current = null;
+    setDragging(false);
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore synthetic events */
+    }
+    if (!wasActive) return;
+    const width = rowRef.current?.offsetWidth || 300;
+    const velocity = -dx / elapsed;
+    const isFlick = elapsed >= 16 && elapsed <= 220 && -dx > width * 0.25 && velocity > 0.65;
+    const pastThreshold = !cancelled && (-dx > width * 0.4 || isFlick);
+    setOffsetX(0);
+    if (pastThreshold) onRemove(set.id);
+  };
+
+  const activeSwipe = dragging || offsetX < 0;
 
   return (
     <div
-      className={clsx('grid items-center gap-2 rounded px-1 py-1 transition-colors', set.completed && 'bg-accent/[0.12]')}
-      style={{ gridTemplateColumns: `36px minmax(0,1fr) ${fields.map(() => 'minmax(58px,76px)').join(' ')}${rpeEnabled && fields.includes('reps') ? ' 44px' : ''} 44px` }}
+      ref={rowRef}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={(e) => finishSwipe(e, false)}
+      onPointerCancel={(e) => finishSwipe(e, true)}
+      className={clsx('relative rounded touch-pan-y', activeSwipe && 'overflow-hidden')}
       data-testid="set-row"
     >
-      <Menu
-        label={`Set type for ${rowLabel}`}
-        align="left"
-        trigger={(p) => (
-          <button type="button" {...p} className={clsx('h-10 w-9 rounded font-display text-lg font-bold hover:bg-raised', TYPE_COLOR[set.type])}>
-            {tag}
-          </button>
-        )}
-        items={[
-          ...(['warmup', 'normal', 'drop', 'failure'] as SetType[]).map((t) => ({
-            label: `${SET_TYPE_LABEL[t]}${set.type === t ? ' (current)' : ''}`,
-            onSelect: () => onChange(set.id, { type: t }),
-          })),
-          { label: 'Delete set', icon: <Trash2 />, danger: true, onSelect: () => onRemove(set.id) },
-        ]}
-      />
+      {offsetX < 0 && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 flex items-center justify-end gap-1.5 rounded bg-danger px-4 text-sm font-semibold text-white"
+          data-testid="swipe-delete-bg"
+        >
+          <Trash2 size={16} />
+          <span>Delete</span>
+        </div>
+      )}
+      <div
+        className={clsx(activeSwipe && 'relative rounded bg-surface')}
+        style={{
+          transform: offsetX ? `translate3d(${offsetX}px, 0, 0)` : undefined,
+          transition: dragging || prefersReducedMotion() ? 'none' : 'transform 150ms ease-out',
+        }}
+      >
+        <div
+          className={clsx('grid items-center gap-1 sm:gap-2 rounded px-1 py-1 transition-colors', set.completed && 'bg-accent/[0.12]')}
+          style={{ gridTemplateColumns: setGridColumns(fields.length, showRpe, showDelete) }}
+        >
+          <Menu
+            label={`Set type for ${rowLabel}`}
+            align="left"
+            trigger={(p) => (
+              <button type="button" {...p} className={clsx('h-10 w-8 rounded font-display text-lg font-bold hover:bg-raised', TYPE_COLOR[set.type])}>
+                {tag}
+              </button>
+            )}
+            items={[
+              ...(['warmup', 'normal', 'drop', 'failure'] as SetType[]).map((t) => ({
+                label: `${SET_TYPE_LABEL[t]}${set.type === t ? ' (current)' : ''}`,
+                onSelect: () => onChange(set.id, { type: t }),
+              })),
+              { label: 'Delete set', icon: <Trash2 />, danger: true, onSelect: () => onRemove(set.id) },
+            ]}
+          />
       <button
         type="button"
         className="flex min-w-0 items-center gap-1 truncate text-left text-sm text-faint hover:text-ink disabled:hover:text-faint"
@@ -208,18 +346,25 @@ export const SetRow = memo(function SetRow({ set, index, number, type, unit, dUn
           ))}
         </select>
       )}
-      <button
-        type="button"
-        aria-pressed={set.completed}
-        aria-label={`${set.completed ? 'Completed' : 'Complete'} ${rowLabel}`}
-        onClick={() => onToggle(set.id)}
-        className={clsx(
-          'flex h-10 w-11 items-center justify-center rounded transition-colors',
-          set.completed ? 'bg-accent text-on-accent animate-pop' : 'bg-raised text-faint hover:text-ink',
-        )}
-      >
-        <Check size={20} strokeWidth={3} />
-      </button>
+          <button
+            type="button"
+            aria-pressed={set.completed}
+            aria-label={`${set.completed ? 'Completed' : 'Complete'} ${rowLabel}`}
+            onClick={() => onToggle(set.id)}
+            className={clsx(
+              'flex h-10 w-11 items-center justify-center rounded transition-colors',
+              set.completed ? 'bg-accent text-on-accent animate-pop' : 'bg-raised text-faint hover:text-ink',
+            )}
+          >
+            <Check size={20} strokeWidth={3} />
+          </button>
+          {showDelete && (
+            <IconButton label={`Delete ${rowLabel}`} tone="danger" onClick={() => onRemove(set.id)}>
+              <Trash2 size={18} />
+            </IconButton>
+          )}
+        </div>
+      </div>
     </div>
   );
 });

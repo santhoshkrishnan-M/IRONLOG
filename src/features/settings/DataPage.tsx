@@ -59,10 +59,10 @@ export default function DataPage() {
       }
       const file = JSON.stringify(await createBackup({ includePhotos }));
       if (encrypt) {
-        downloadText(`ironlog-backup-${isoDate(Date.now())}.encrypted.json`, JSON.stringify(await encryptText(file, encPw)), 'application/json');
+        downloadText(`atlys-backup-${isoDate(Date.now())}.encrypted.json`, JSON.stringify(await encryptText(file, encPw)), 'application/json');
         toast.success('Encrypted backup downloaded. You’ll need the password to restore it.');
       } else {
-        downloadText(`ironlog-backup-${isoDate(Date.now())}.json`, file, 'application/json');
+        downloadText(`atlys-backup-${isoDate(Date.now())}.json`, file, 'application/json');
         toast.success('Backup downloaded.');
       }
     } catch (e) {
@@ -75,7 +75,7 @@ export default function DataPage() {
   const exportCsv = async (kind: 'workouts' | 'body') => {
     try {
       const csv = kind === 'workouts' ? await workoutsToCsv() : await bodyToCsv();
-      downloadText(`ironlog-${kind}-${isoDate(Date.now())}.csv`, csv, 'text/csv');
+      downloadText(`atlys-${kind}-${isoDate(Date.now())}.csv`, csv, 'text/csv');
       toast.success('CSV downloaded.');
     } catch (e) {
       toast.error(e);
@@ -135,7 +135,7 @@ export default function DataPage() {
   return (
     <Page title="Backup and restore" back="/settings">
       <p className="mb-6 text-muted">
-        IRONLOG keeps your data in this browser only. Browsers can clear site data, and clearing it here deletes your history, so download a backup regularly and keep it somewhere safe.
+        ATLYS keeps your data in this browser only. Browsers can clear site data, and clearing it here deletes your history, so download a backup regularly and keep it somewhere safe.
       </p>
 
       <Section title="Export">
@@ -194,7 +194,7 @@ export default function DataPage() {
           </p>
           {storage && (
             <p className="text-sm text-muted">
-              {storage.persisted ? 'Persistent storage is on: the browser won’t clear IRONLOG data to free space.' : 'Persistent storage is off: the browser may clear data when the device is low on space.'}
+              {storage.persisted ? 'Persistent storage is on: the browser won’t clear ATLYS data to free space.' : 'Persistent storage is off: the browser may clear data when the device is low on space.'}
             </p>
           )}
           {storage && !storage.persisted && (
@@ -203,7 +203,7 @@ export default function DataPage() {
               onClick={async () => {
                 const ok = await requestPersistentStorage();
                 await refreshStorage();
-                toast.info(ok ? 'Persistent storage turned on.' : 'The browser declined. Installing IRONLOG to your home screen usually allows it.');
+                toast.info(ok ? 'Persistent storage turned on.' : 'The browser declined. Installing ATLYS to your home screen usually allows it.');
               }}
             >
               Ask to keep data permanently

@@ -1,16 +1,16 @@
 import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { IronlogDB, ensureSeed, SCHEMA_VERSION } from './db';
+import { AtlysDB, ensureSeed, SCHEMA_VERSION } from './db';
 import { applyBackup, createBackup, importWorkoutsCsv, parseBackup, workoutsToCsv, bodyToCsv } from './backup';
 import { deleteCustomExercise, saveBodyEntry, saveCustomExercise, saveWorkout, updateSettings, exerciseUsage, saveRoutine } from './repo';
 import { addExercises, blankSet, newWorkout, updateSet, routineFromWorkout } from '@/lib/workoutOps';
 import { builtInExercises } from './seed/exercises';
 
 let n = 0;
-let database: IronlogDB;
+let database: AtlysDB;
 
 beforeEach(async () => {
-  database = new IronlogDB(`test-${++n}`);
+  database = new AtlysDB(`test-${++n}`);
   await database.open();
 });
 afterEach(async () => {
@@ -48,7 +48,7 @@ describe('database', () => {
     await v1.table('workouts').add(legacy);
     v1.close();
 
-    const upgraded = new IronlogDB(name);
+    const upgraded = new AtlysDB(name);
     await upgraded.open();
     expect(upgraded.verno).toBe(SCHEMA_VERSION);
     const w = await upgraded.workouts.get('w1');
@@ -118,7 +118,7 @@ describe('backup and restore', () => {
     const file = await createBackup({ includePhotos: false }, database);
     const json = JSON.stringify(file);
 
-    const target = new IronlogDB(`restore-${++n}`);
+    const target = new AtlysDB(`restore-${++n}`);
     await target.open();
     const report = await applyBackup(parseBackup(json), 'replace', target);
     expect(report).toMatchObject({ workouts: 1, bodyEntries: 1, settings: true, placeholders: 0 });
@@ -142,18 +142,18 @@ describe('backup and restore', () => {
 
   it('rejects corrupted, foreign and newer backups with a clear message', () => {
     expect(() => parseBackup('{not json')).toThrow(/valid JSON/);
-    expect(() => parseBackup(JSON.stringify({ hello: 'world' }))).toThrow(/isn’t an IRONLOG backup/);
-    expect(() => parseBackup(JSON.stringify({ format: 'ironlog-backup', schemaVersion: 99, data: {} }))).toThrow(/newer version/);
-    const bad = { format: 'ironlog-backup', schemaVersion: 2, data: { workouts: [{ id: 'x', name: 'Bad', startedAt: 'yesterday' }] } };
+    expect(() => parseBackup(JSON.stringify({ hello: 'world' }))).toThrow(/isn’t an ATLYS backup/);
+    expect(() => parseBackup(JSON.stringify({ format: 'atlys-backup', schemaVersion: 99, data: {} }))).toThrow(/newer version/);
+    const bad = { format: 'atlys-backup', schemaVersion: 2, data: { workouts: [{ id: 'x', name: 'Bad', startedAt: 'yesterday' }] } };
     expect(() => parseBackup(JSON.stringify(bad))).toThrow(/Workout #1/);
-    const proto = '{"format":"ironlog-backup","schemaVersion":2,"data":{"__proto__":{"polluted":true}}}';
+    const proto = '{"format":"atlys-backup","schemaVersion":2,"data":{"__proto__":{"polluted":true}}}';
     parseBackup(proto);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
   it('accepts a schema-1 backup without cached summaries and recomputes them', async () => {
     const w = await finishedWorkout(100, 5);
-    const legacy = { format: 'ironlog-backup', schemaVersion: 1, data: { workouts: [{ ...w, summary: undefined }] } };
+    const legacy = { format: 'atlys-backup', schemaVersion: 1, data: { workouts: [{ ...w, summary: undefined }] } };
     await database.workouts.clear();
     const report = await applyBackup(parseBackup(JSON.stringify(legacy)), 'merge', database);
     expect(report.workouts).toBe(1);
@@ -162,7 +162,7 @@ describe('backup and restore', () => {
 
   it('creates placeholders for exercises missing from a backup', async () => {
     const w = await finishedWorkout();
-    const file = { format: 'ironlog-backup', schemaVersion: 2, data: { workouts: [{ ...w, exercises: [{ ...w.exercises[0]!, exerciseId: 'custom-gone' }] }] } };
+    const file = { format: 'atlys-backup', schemaVersion: 2, data: { workouts: [{ ...w, exercises: [{ ...w.exercises[0]!, exerciseId: 'custom-gone' }] }] } };
     const report = await applyBackup(parseBackup(JSON.stringify(file)), 'merge', database);
     expect(report.placeholders).toBe(1);
     expect((await database.exercises.get('custom-gone'))?.archived).toBe(true);

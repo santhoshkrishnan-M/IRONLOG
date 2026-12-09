@@ -10,11 +10,13 @@ import {
   addExercises,
   addSet,
   blankSet,
+  findSet,
   insertSets,
   moveExercise,
   removeExercise,
   removeSet,
   replaceExercise,
+  restoreSet,
   toggleSupersetWithNext,
   updateExercise,
   updateSet,
@@ -43,6 +45,7 @@ export function WorkoutEditor({ workout, update, live, onSetCompleted }: Props) 
   const allWorkouts = useWorkouts();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [replacing, setReplacing] = useState<string | null>(null);
+  const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
 
   // History excluding this workout, newest first.
   const history = useMemo(() => (allWorkouts ?? []).filter((w) => w.id !== workout.id), [allWorkouts, workout.id]);
@@ -120,7 +123,20 @@ export function WorkoutEditor({ workout, update, live, onSetCompleted }: Props) 
     [workout.exercises, exMap, previousFor, bests, live, update, onSetCompleted],
   );
 
-  const onRemoveSet = useCallback((weId: string, setId: string) => update((w) => removeSet(w, weId, setId)), [update]);
+  const onRemoveSet = useCallback(
+    (weId: string, setId: string) => {
+      const found = findSet(workout, weId, setId);
+      if (!found) return;
+      const { set, index } = found;
+      setOpenSwipeId((cur) => (cur === setId ? null : cur));
+      update((w) => removeSet(w, weId, setId));
+      toast.success('Set deleted.', {
+        label: 'Undo',
+        run: () => update((w) => restoreSet(w, weId, set, index)),
+      });
+    },
+    [workout, update],
+  );
   const onAddSet = useCallback((weId: string) => update((w) => addSet(w, weId)), [update]);
   const onPatch = useCallback((weId: string, patch: Partial<WorkoutExercise>) => update((w) => updateExercise(w, weId, patch)), [update]);
   const onMove = useCallback((weId: string, d: -1 | 1) => update((w) => moveExercise(w, weId, d)), [update]);
@@ -176,9 +192,11 @@ export function WorkoutEditor({ workout, update, live, onSetCompleted }: Props) 
           prSetIds={prSetIds}
           supersetLabel={we.supersetId ? (supersetLabels.get(we.supersetId) ?? null) : null}
           live={live}
+          openSwipeId={openSwipeId}
           onSetChange={onSetChange}
           onToggle={onToggle}
           onRemoveSet={onRemoveSet}
+          onSwipeOpen={setOpenSwipeId}
           onAddSet={onAddSet}
           onPatch={onPatch}
           onMove={onMove}

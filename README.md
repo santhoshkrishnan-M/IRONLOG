@@ -1,4 +1,4 @@
-# IRONLOG
+# ATLYS
 
 A free, private workout tracker that runs in the browser and works offline. It's a clean-room web app with the core of a modern lifting log: live workout logging, routines, an exercise library, progress charts, personal records and body metrics. It has no accounts, no server, no subscriptions and no locked features.
 

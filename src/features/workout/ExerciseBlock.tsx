@@ -7,7 +7,7 @@ import { Menu } from '@/components/ui/Menu';
 import { IconButton, Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { TextArea } from '@/components/ui/Form';
-import { SetRow } from './SetRow';
+import { SetRow, setGridColumns } from './SetRow';
 import { fieldsFor, weightFieldLabel } from '@/lib/labels';
 import { formatDuration } from '@/lib/units';
 import { PlateCalculator } from '@/features/tools/PlateCalculator';
@@ -57,9 +57,11 @@ interface Props {
   prSetIds: Set<string>;
   supersetLabel: string | null;
   live: boolean;
+  openSwipeId: string | null;
   onSetChange: (weId: string, setId: string, patch: Partial<WorkoutSet>) => void;
   onToggle: (weId: string, setId: string) => void;
   onRemoveSet: (weId: string, setId: string) => void;
+  onSwipeOpen: (setId: string) => void;
   onAddSet: (weId: string) => void;
   onPatch: (weId: string, patch: Partial<WorkoutExercise>) => void;
   onMove: (weId: string, delta: -1 | 1) => void;
@@ -76,6 +78,8 @@ export const ExerciseBlock = memo(function ExerciseBlock(p: Props) {
   const [showNotes, setShowNotes] = useState(!!we.notes);
   const type = exercise?.type ?? 'weight_reps';
   const fields = fieldsFor(type);
+  const showRpe = settings.rpeEnabled && fields.includes('reps');
+  const showDelete = settings.showSetDelete ?? true;
   const name = exercise?.name ?? 'Unknown exercise';
   const working = we.sets.find((s) => s.type !== 'warmup' && s.weight);
   let n = 0;
@@ -152,8 +156,8 @@ export const ExerciseBlock = memo(function ExerciseBlock(p: Props) {
 
       <div className="mt-3">
         <div
-          className="grid gap-2 px-1 pb-1 text-[13px] font-medium text-faint"
-          style={{ gridTemplateColumns: `36px minmax(0,1fr) ${fields.map(() => 'minmax(58px,76px)').join(' ')}${settings.rpeEnabled && fields.includes('reps') ? ' 44px' : ''} 44px` }}
+          className="grid gap-1 sm:gap-2 px-1 pb-1 text-[13px] font-medium text-faint"
+          style={{ gridTemplateColumns: setGridColumns(fields.length, showRpe, showDelete) }}
           aria-hidden="true"
         >
           <span className="text-center">Set</span>
@@ -163,8 +167,9 @@ export const ExerciseBlock = memo(function ExerciseBlock(p: Props) {
               {header(f)}
             </span>
           ))}
-          {settings.rpeEnabled && fields.includes('reps') && <span className="text-center">RPE</span>}
+          {showRpe && <span className="text-center">RPE</span>}
           <span className="text-center">Done</span>
+          {showDelete && <span />}
         </div>
         <div className="space-y-1">
           {we.sets.map((s, i) => (
@@ -178,12 +183,15 @@ export const ExerciseBlock = memo(function ExerciseBlock(p: Props) {
               dUnit={settings.distanceUnit}
               previous={p.previous[i]}
               rpeEnabled={settings.rpeEnabled}
+              showDelete={showDelete}
+              swipeOpen={p.openSwipeId === s.id}
               isPr={p.prSetIds.has(s.id)}
               live={p.live}
               exerciseName={name}
               onChange={(setId, patch) => p.onSetChange(we.id, setId, patch)}
               onToggle={(setId) => p.onToggle(we.id, setId)}
               onRemove={(setId) => p.onRemoveSet(we.id, setId)}
+              onSwipeOpen={p.onSwipeOpen}
             />
           ))}
         </div>
