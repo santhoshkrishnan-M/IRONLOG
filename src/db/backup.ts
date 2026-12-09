@@ -21,6 +21,7 @@ import { uid } from '@/lib/id';
 import { EMPTY_SUMMARY, blankSet } from '@/lib/workoutOps';
 
 export const BACKUP_FORMAT = 'atlys-backup';
+export const LEGACY_BACKUP_FORMAT = 'ironlog-backup';
 export const MAX_IMPORT_BYTES = 200 * 1024 * 1024;
 
 export interface BackupFile {
@@ -88,7 +89,7 @@ export async function createBackup(opts: { includePhotos: boolean }, database: A
 // --- Import -------------------------------------------------------------------
 
 const envelopeSchema = z.object({
-  format: z.literal(BACKUP_FORMAT),
+  format: z.enum([BACKUP_FORMAT, LEGACY_BACKUP_FORMAT]),
   schemaVersion: z.number().int().min(1),
   exportedAt: z.string().optional(),
   data: z.object({
@@ -139,6 +140,49 @@ function validateList<T>(items: unknown[], schema: z.ZodType<T>, label: string):
   });
   if (errors.length) throw new AppError(`The backup file has invalid data. ${errors.join('; ')}`, 'import');
   return out;
+}
+
+export interface BackupDuplicateSummary {
+  workouts: number;
+  routines: number;
+  folders: number;
+  exercises: number;
+  bodyEntries: number;
+  photos: number;
+}
+
+/** Counts how many records in a parsed backup already exist in the target database by primary key. */
+export async function inspectBackupDuplicates(parsed: ParsedBackup, database: AtlysDB = db): Promise<BackupDuplicateSummary> {
+  const [wIds, rIds, fIds, eIds, bIds, pIds] = await Promise.all([
+    database.workouts.toCollection().primaryKeys(),
+    database.routines.toCollection().primaryKeys(),
+    database.folders.toCollection().primaryKeys(),
+    database.exercises.toCollection().primaryKeys(),
+    database.bodyEntries.toCollection().primaryKeys(),
+    database.photos.toCollection().primaryKeys(),
+  ]);
+  const countMatches = (existing: unknown[], incoming: Array<{ id: string }>) => {
+    const set = new Set(existing);
+    return incoming.filter((item) => set.has(item.id)).length;
+  };
+  return {
+    workouts: countMatches(wIds, parsed.workouts),
+    routines: countMatches(rIds, parsed.routines),
+    folders: countMatches(fIds, parsed.folders),
+    exercises: countMatches(eIds, parsed.exercises),
+    bodyEntries: countMatches(bIds, parsed.bodyEntries),
+    photos: countMatches(pIds, parsed.photos),
+  };
+}
+
+export async function recordLastBackup(at = Date.now(), database: AtlysDB = db): Promise<number> {
+  await database.meta.put({ key: 'lastBackupAt', value: at });
+  return at;
+}
+
+export async function getLastBackup(database: AtlysDB = db): Promise<number | null> {
+  const rec = await database.meta.get('lastBackupAt');
+  return typeof rec?.value === 'number' ? rec.value : null;
 }
 
 /** Parses and fully validates a JSON backup without writing anything. */

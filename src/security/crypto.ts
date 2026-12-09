@@ -57,9 +57,10 @@ export async function verifyPassword(password: string, stored: PasswordHash): Pr
 }
 
 export const ENCRYPTED_FORMAT = 'atlys-encrypted';
+export const LEGACY_ENCRYPTED_FORMAT = 'ironlog-encrypted';
 
 export interface EncryptedFile {
-  format: typeof ENCRYPTED_FORMAT;
+  format: typeof ENCRYPTED_FORMAT | typeof LEGACY_ENCRYPTED_FORMAT;
   v: 1;
   kdf: 'PBKDF2-SHA256';
   iterations: number;
@@ -95,7 +96,7 @@ export async function decryptText(file: EncryptedFile, password: string): Promis
 
 export function isEncryptedFile(raw: unknown): raw is EncryptedFile {
   const r = raw as Partial<EncryptedFile> | null;
-  return !!r && r.format === ENCRYPTED_FORMAT && r.v === 1 && typeof r.salt === 'string' && typeof r.iv === 'string' && typeof r.data === 'string' && typeof r.iterations === 'number';
+  return !!r && (r.format === ENCRYPTED_FORMAT || r.format === LEGACY_ENCRYPTED_FORMAT) && r.v === 1 && typeof r.salt === 'string' && typeof r.iv === 'string' && typeof r.data === 'string' && typeof r.iterations === 'number';
 }
 
 const COMMON_PASSWORDS = new Set([
@@ -130,6 +131,9 @@ const COMMON_PASSWORDS = new Set([
   'atlys',
   'atlys1',
   'atlys123',
+  'ironlog',
+  'ironlog1',
+  'ironlog123',
 ]);
 
 const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

@@ -6,9 +6,10 @@ import { uid } from './id';
 import { AppError } from './errors';
 
 export const ROUTINE_FORMAT = 'atlys-routine';
+export const LEGACY_ROUTINE_FORMAT = 'ironlog-routine';
 
 const payloadSchema = z.object({
-  format: z.literal(ROUTINE_FORMAT),
+  format: z.enum([ROUTINE_FORMAT, LEGACY_ROUTINE_FORMAT]),
   v: z.literal(1),
   routine: z.object({
     name: z.string().trim().min(1).max(120),

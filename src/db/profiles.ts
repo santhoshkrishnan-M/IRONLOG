@@ -23,11 +23,56 @@ export interface Profile {
 
 export type PublicProfile = Omit<Profile, 'password' | 'recoveryKeyHash'> & { hasPassword: boolean; hasRecoveryKey: boolean };
 
+export type MigrationStatus = 'pending' | 'in_progress' | 'completed' | 'rolled_back' | 'failed';
+
+export interface MigrationCounts {
+  workouts: number;
+  routines: number;
+  folders: number;
+  exercises: number;
+  bodyEntries: number;
+  photos: number;
+  corruptedSkipped: number;
+}
+
+export interface MigrationRecord {
+  id: string;
+  sourceDbName: string;
+  targetDbName: string;
+  profileId: string;
+  profileName: string;
+  status: MigrationStatus;
+  startedAt: number;
+  completedAt: number | null;
+  backupId: string | null;
+  counts: MigrationCounts;
+  warnings: string[];
+  error: string | null;
+}
+
+export interface MigrationBackupRecord {
+  id: string;
+  migrationId: string;
+  sourceDbName: string;
+  targetDbName: string;
+  createdAt: number;
+  backupJson: string;
+  targetSnapshotJson: string | null;
+  counts: Omit<MigrationCounts, 'corruptedSkipped'>;
+}
+
 class RegistryDB extends Dexie {
   profiles!: EntityTable<Profile, 'id'>;
+  migrations!: EntityTable<MigrationRecord, 'id'>;
+  migrationBackups!: EntityTable<MigrationBackupRecord, 'id'>;
   constructor() {
     super('atlys-registry');
     this.version(1).stores({ profiles: 'id, lastUsedAt' });
+    this.version(2).stores({
+      profiles: 'id, lastUsedAt',
+      migrations: 'id, sourceDbName, targetDbName, status',
+      migrationBackups: 'id, migrationId, sourceDbName, targetDbName, createdAt',
+    });
   }
 }
 
@@ -40,14 +85,22 @@ function toPublic({ password, recoveryKeyHash, ...p }: Profile): PublicProfile {
   return { ...p, hasPassword: !!password, hasRecoveryKey: !!recoveryKeyHash };
 }
 
-/** Removes an auto-created empty legacy "Me" profile so first-time users start on Create user. */
+/** Removes an auto-created empty legacy "Me" profile only if it contains no user data at all. */
 export async function removeEmptyDefaultProfile(): Promise<void> {
   const def = await registry.profiles.get('default');
   if (!def || def.name !== 'Me' || def.password) return;
   const d = new AtlysDB(def.dbName);
   try {
-    const [w, r, b] = await Promise.all([d.workouts.count(), d.routines.count(), d.bodyEntries.count()]);
-    if (w === 0 && r === 0 && b === 0) {
+    const [w, r, f, b, ph, ex, act] = await Promise.all([
+      d.workouts.count(),
+      d.routines.count(),
+      d.folders.count(),
+      d.bodyEntries.count(),
+      d.photos.count(),
+      d.exercises.filter((e) => e.isCustom || !!e.pinnedNote).count(),
+      d.active.count(),
+    ]);
+    if (w === 0 && r === 0 && f === 0 && b === 0 && ph === 0 && ex === 0 && act === 0) {
       await registry.profiles.delete('default');
     }
   } finally {

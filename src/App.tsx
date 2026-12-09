@@ -4,6 +4,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { ConfirmHost, ErrorState, Spinner, ToastHost } from '@/components/ui/Feedback';
 import { requestPersistentStorage } from '@/db/db';
 import { listProfiles, removeEmptyDefaultProfile, unlockProfile } from '@/db/profiles';
+import { migrateLegacyIronlogData } from '@/db/migration';
 import { useSession } from '@/stores/session';
 import { ProfileGate } from '@/features/profiles/ProfileGate';
 import { useSettings } from '@/hooks/data';
@@ -172,6 +173,7 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
+        await migrateLegacyIronlogData();
         await removeEmptyDefaultProfile();
         const profiles = await listProfiles();
         // A single profile without a password opens straight away.
